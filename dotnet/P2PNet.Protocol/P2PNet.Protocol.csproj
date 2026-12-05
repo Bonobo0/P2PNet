@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    서버와 클라이언트가 공유하는 프로토콜 계층.
+    소스는 Unity 패키지(Runtime/Protocol)에 있고 여기서는 링크만 합니다.
+    Unity(C# 9, .NET Standard 2.1)와 문법/API를 맞추기 위해 LangVersion 9를 고정합니다.
+    InternalsVisibleTo는 패키지 안의 AssemblyInfo.cs에서 관리합니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>P2PNet</RootNamespace>
+    <AssemblyName>P2PNet.Protocol</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(P2PNetUnityPackageDir)Runtime/Protocol/**/*.cs" LinkBase="Protocol" />
+  </ItemGroup>
+</Project>

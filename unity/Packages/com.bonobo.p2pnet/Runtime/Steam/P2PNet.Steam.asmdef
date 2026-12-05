@@ -1,0 +1,35 @@
+{
+    "name": "P2PNet.Steam",
+    "rootNamespace": "P2PNet",
+    "references": [
+        "P2PNet.Protocol",
+        "P2PNet.Core",
+        "P2PNet.Unity",
+        "LiteNetLib",
+        "com.rlabrecque.steamworks.net"
+    ],
+    "includePlatforms": [
+        "Editor",
+        "LinuxStandalone64",
+        "macOSStandalone",
+        "WindowsStandalone32",
+        "WindowsStandalone64"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "P2PNET_STEAMWORKS",
+        "UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX || UNITY_STANDALONE_OSX"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.rlabrecque.steamworks.net",
+            "expression": "",
+            "define": "P2PNET_STEAMWORKS"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    [Networked] / [Rpc] Roslyn Source Generator.
+    Unity 요구사항: netstandard2.0 + Microsoft.CodeAnalysis.CSharp 4.3.0.
+    빌드 후 DLL을 Unity 패키지(Runtime/Unity/Plugins/SourceGen)로 복사합니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <RootNamespace>P2PNet.SourceGen</RootNamespace>
+    <DebugType>none</DebugType>
+    <!-- RS2008: 분석기 릴리스 추적 파일(AnalyzerReleases.*.md). 이 패키지는 진단 ID를 docs/architecture.md에 기록합니다. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="CopyToUnityPackage" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(P2PNetUnityPackageDir)Runtime/Unity/Plugins/SourceGen/" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

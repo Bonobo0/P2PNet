@@ -1,0 +1,20 @@
+{
+    "name": "P2PNet.Tests.Shared",
+    "rootNamespace": "P2PNet.Tests",
+    "references": [
+        "P2PNet.Protocol",
+        "P2PNet.Core",
+        "P2PNet.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

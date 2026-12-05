@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 서버 부하 테스트: 헤드리스 게임 룸 여러 개를 한 프로세스에서 실행 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>p2pnet-loadtest</AssemblyName>
+    <RootNamespace>P2PNet.LoadTest</RootNamespace>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../P2PNet.Core/P2PNet.Core.csproj" />
+  </ItemGroup>
+</Project>

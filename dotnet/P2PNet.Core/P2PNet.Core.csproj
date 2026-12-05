@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    UnityEngine에 의존하지 않는 클라이언트 Core.
+    소스는 Unity 패키지(Runtime/Core)에 있고 여기서는 링크만 합니다.
+    InternalsVisibleTo는 패키지 안의 AssemblyInfo.cs에서 관리합니다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>P2PNet</RootNamespace>
+    <AssemblyName>P2PNet.Core</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(P2PNetUnityPackageDir)Runtime/Core/**/*.cs" LinkBase="Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../P2PNet.Protocol/P2PNet.Protocol.csproj" />
+    <PackageReference Include="LiteNetLib" />
+  </ItemGroup>
+</Project>

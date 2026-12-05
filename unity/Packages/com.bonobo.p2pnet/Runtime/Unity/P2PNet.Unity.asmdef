@@ -1,0 +1,18 @@
+{
+    "name": "P2PNet.Unity",
+    "rootNamespace": "P2PNet",
+    "references": [
+        "P2PNet.Protocol",
+        "P2PNet.Core",
+        "LiteNetLib"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

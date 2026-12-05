@@ -1,0 +1,12 @@
+# 로컬/단일 서버 배포용. 먼저 .env.example을 .env로 복사하고 값을 채우세요.
+#   docker compose up --build -d
+services:
+  p2pnet:
+    build: .
+    image: p2pnet-server:local
+    env_file: .env
+    ports:
+      - "8080:8080/tcp"   # 로비 REST (앞에 TLS 리버스 프록시를 두는 것을 권장. 그때는 .env의 Proxy__* 설정을 켜세요)
+      - "9050:9050/udp"   # UDP 제어, Relay, NAT 홀펀칭 중개 (프록시 없이 직접 노출)
+    restart: unless-stopped
+    stop_grace_period: 10s

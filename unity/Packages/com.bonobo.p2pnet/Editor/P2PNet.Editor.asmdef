@@ -1,0 +1,20 @@
+{
+    "name": "P2PNet.Editor",
+    "rootNamespace": "P2PNet.Editor",
+    "references": [
+        "P2PNet.Protocol",
+        "P2PNet.Core",
+        "P2PNet.Unity"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

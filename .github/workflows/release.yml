@@ -1,0 +1,32 @@
+# 공개 저장소에서만 실행됩니다. publish-public이 올린 버전 태그로 GitHub 릴리스를 만듭니다.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch -q --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          # 태그 메시지의 첫 줄(태그 이름)을 뺀 나머지가 릴리스 노트입니다.
+          git tag -l --format='%(contents:body)' "$TAG" > notes.md
+          [ -s notes.md ] || echo "P2PNet ${TAG}" > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
+          fi

@@ -1,0 +1,44 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+__pycache__/
+
+# Unity
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/[Ll]ogs/
+unity/[Uu]ser[Ss]ettings/
+unity/[Mm]emoryCaptures/
+unity/*.csproj
+unity/*.sln
+unity/*.slnx
+unity/.vscode/
+unity/.idea/
+unity-logs/
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+crashlytics-build.properties
+
+# Secrets
+.env
+*.pfx
+.external-test/
+
+# OS
+.DS_Store
+
+# load test output (scripts/loadtest)
+loadtest-results/
+server-*.csv
+
+# Steamworks.NET이 개발 프로젝트 루트에 만드는 App ID 파일
+unity/steam_appid.txt

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocol/Core 단위 테스트와 인프로세스 서버를 붙인 통합 테스트 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 테스트 코드는 nullable 주석을 쓰되 Core(nullable-oblivious) 값에 대한 경고는 내지 않습니다. -->
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../P2PNet.Protocol/P2PNet.Protocol.csproj" />
+    <ProjectReference Include="../P2PNet.Core/P2PNet.Core.csproj" />
+    <ProjectReference Include="../../server/src/P2PNet.Server/P2PNet.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 인메모리 가짜 Steam. Unity 테스트(P2PNet.Tests.Shared)와 같은 소스를 씁니다. -->
+    <Compile Include="$(P2PNetUnityPackageDir)Tests/Shared/FakeSteam.cs" Link="Steam/FakeSteam.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

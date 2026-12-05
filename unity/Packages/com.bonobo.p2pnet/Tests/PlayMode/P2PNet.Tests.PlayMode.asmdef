@@ -1,0 +1,26 @@
+{
+    "name": "P2PNet.Tests.PlayMode",
+    "rootNamespace": "P2PNet.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "P2PNet.Protocol",
+        "P2PNet.Core",
+        "P2PNet.Unity",
+        "LiteNetLib",
+        "P2PNet.Tests.Shared"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
