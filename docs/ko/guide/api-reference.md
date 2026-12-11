@@ -153,8 +153,8 @@ ID 범위: 구운 ID는 최상위 비트(0x80000000)가 켜져 있고, 씬 오�
 | `NetworkRigidbody` | `Body`, `SimulatedVelocity`, `IsDriven` |
 | `NetworkAnimator` | `SetTrigger(string name)`, `SetTrigger(int hash)`, `Animator` |
 | `NetworkParticleSystem` | `Play()`, `Stop()`, `Emit(int count)`, `Seed`, `Particles` |
-| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, 이벤트 `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(이름, 텍스트)`. 필드 `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory` ([14장](14-chat.md)) |
-| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `Mute`/`Unmute`/`IsMuted`, `Voice`, 이벤트 `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. 필드 `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond` |
+| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, 이벤트 `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(이름, 텍스트)`. 필드 `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory`, `Manager` ([14장](14-chat.md)) |
+| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `SetSpeakerAnchor(player, transform)`, `GetSpeakerAnchor(player)`, `SpeakerAnchorResolver`, `Mute`/`Unmute`/`IsMuted`, `Voice`, 이벤트 `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. 필드 `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond`, `Spatial`, `Rolloff`, `MinDistance`, `MaxDistance`, `HearSpeakersWithoutAvatar`, `Manager` |
 
 ## 속성과 RPC 타입
 

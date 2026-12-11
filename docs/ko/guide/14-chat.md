@@ -14,7 +14,7 @@ P2PNet에는 룸 안의 플레이어끼리 쓰는 텍스트 채팅과 음성 채
 
 ## 텍스트 채팅
 
-씬의 아무 오브젝트에 **Network Text Chat**(`Add Component > P2PNet > Network Text Chat`)을 붙입니다. `NetworkManager` 옆이든 다른 곳이든 됩니다. 매니저가 룸에 들어가면 스스로 붙습니다.
+씬의 아무 오브젝트에 **Network Text Chat**(`Add Component > P2PNet > Network Text Chat`)을 붙입니다. `NetworkManager` 옆이든 다른 곳이든 됩니다. 매니저가 룸에 들어가면 스스로 붙습니다. `Manager` 필드의 `NetworkManager`를 따르고, 비어 있으면 같은 오브젝트나 부모의 매니저, 그것도 없으면 `NetworkManager.Instance`를 씁니다. `NetworkVoiceChat`도 같은 방식으로 매니저를 찾습니다.
 
 ```csharp
 public class ChatPanel : MonoBehaviour
@@ -64,12 +64,21 @@ public class ChatPanel : MonoBehaviour
 voice.TransmitMode = VoiceTransmitMode.PushToTalk;
 void Update() => voice.PushToTalk = Input.GetKey(KeyCode.V);
 
-voice.SpeakerAdded += (player, source) =>
-{
-    // 3D 음성: 말하는 사람의 AudioSource를 그 플레이어 아바타로 옮깁니다
-    source.transform.SetParent(FindAvatar(player).transform, false);
-    source.spatialBlend = 1f;
-};
+```
+
+### 거리에 따른 음성 (3D)
+
+음성은 기본이 3D이고 `AudioSource.PlayClipAtPoint`처럼 들립니다. 말하는 사람의 목소리가 그 플레이어 아바타 위치에서 나고, `AudioListener`(보통 카메라)와 멀어질수록 작아집니다. 따로 설정할 것은 없습니다.
+
+- 아바타는 그 플레이어가 Input Authority를 가진, 가장 먼저 스폰된 `NetworkObject`입니다. 소리는 매 프레임 아바타를 따라가고, 아바타가 다시 스폰되면 0.5초 안에 새로 찾습니다.
+- 기본 설정에서는 2 m 안에서 원래 크기로 들리고, 30 m에서 소리가 없어질 때까지 일정하게 작아집니다(`Rolloff`, `MinDistance`, `MaxDistance`).
+- 아바타가 없는 사람(게임 시작 전 로비 등)은 일반 2D 음성으로 들립니다. `HearSpeakersWithoutAvatar`를 끄면 아바타가 생길 때까지 들리지 않습니다.
+- 머리 뼈처럼 다른 위치에서 소리를 내려면 `SetSpeakerAnchor(player, transform)`을 부르거나, `SpeakerAnchorResolver`에 플레이어별 `Transform`을 고르는 함수를 넣습니다. 지금 소리가 나는 위치는 `GetSpeakerAnchor(player)`로 봅니다.
+- 모두가 같은 크기로 들어야 하는 게임이면 `Spatial`을 끕니다.
+
+```csharp
+voice.MaxDistance = 15f;                                    // 15 m 안의 플레이어 목소리만 들림
+voice.SpeakerAnchorResolver = player => FindHead(player);   // 선택: 아바타 루트 대신 머리에서 소리 냄
 ```
 
 | 항목 | 기본값 | 뜻 |
@@ -82,11 +91,17 @@ voice.SpeakerAdded += (player, source) =>
 | `InputGain` | 1 | 마이크 증폭 |
 | `SelfMuted` | false | 마이크는 그대로 두고 보내기만 멈춤 |
 | `SampleRate` | 16000 | 8000, 12000, 16000, 24000, 48000 중 하나. 모든 플레이어가 같아야 함 |
-| `SpeakerTemplate` | 없음 | 말하는 사람마다 설정(믹서 그룹, 볼륨, spatial blend, 거리)을 복사할 `AudioSource` |
+| `Manager` | 없음 | 따를 `NetworkManager`. 비우면 같은 오브젝트나 부모의 매니저, 그다음 `NetworkManager.Instance` |
+| `SpeakerTemplate` | 없음 | 말하는 사람마다 설정(믹서 그룹, 볼륨, spatial blend, 감쇠, 거리)을 복사할 `AudioSource`. 넣으면 아래 3D 항목 대신 이 설정을 씀 |
 | `JitterFrames` | 3 | 재생 전에 쌓을 프레임 수(한 프레임 20 ms). 크면 네트워크 흔들림을 더 숨기지만 지연이 늘어남 |
 | `MaxFramesPerSecond` | 60 | 호스트가 한 사람에게서 초당 받는 프레임 수 |
+| `Spatial` | true | 목소리를 말하는 사람의 아바타 위치에서 냄(3D). 끄면 모두 2D |
+| `Rolloff` | `Linear` | `MinDistance`와 `MaxDistance` 사이에서 작아지는 방식(`Logarithmic`, `Linear`) |
+| `MinDistance` | 2 | 이 거리 안에서는 원래 크기 |
+| `MaxDistance` | 30 | 여기서 더 작아지지 않음(`Linear`면 소리 없음) |
+| `HearSpeakersWithoutAvatar` | true | 아바타가 없는 사람을 2D로 들음. 끄면 아바타가 생길 때까지 안 들림 |
 
-- 말하는 사람마다 `AudioSource`가 달린 자식 오브젝트가 생깁니다. `SpeakerAdded`/`SpeakerRemoved`로 알 수 있고 `GetSpeakerSource(player)`로 얻습니다. 다른 `AudioSource`처럼 옮기거나 볼륨을 바꾸거나 믹서 그룹으로 보낼 수 있습니다.
+- 말하는 사람마다 `AudioSource`가 달린 자식 오브젝트가 생깁니다. `SpeakerAdded`/`SpeakerRemoved`로 알 수 있고 `GetSpeakerSource(player)`로 얻습니다. 다른 `AudioSource`처럼 볼륨을 바꾸거나 믹서 그룹으로 보낼 수 있습니다. `Spatial`이 켜져 있으면 위치는 매 프레임 정해집니다. `Rolloff`, `MinDistance`, `MaxDistance`는 말하는 사람의 `AudioSource`를 만들 때 적용되고, 도플러 효과는 꺼 둡니다.
 - `IsSpeaking(player)`는 그 플레이어 목소리가 최근 0.25초 안에 들렸으면 true입니다(말하는 아이콘용). 자기 상태는 `IsTransmitting`과 `InputLevel`로 봅니다.
 - `Mute(player)`는 그 플레이어 소리를 재생하지 않습니다(도착하면 버림). 음소거는 룸을 바꿔도 남지만 `PlayerRef`는 그 룸 안에서만 의미가 있습니다.
 - 잃어버리거나 늦은 프레임은 잠깐 메우고 버려서, 목소리가 점점 밀리지 않고 실시간에 가깝게 유지됩니다.

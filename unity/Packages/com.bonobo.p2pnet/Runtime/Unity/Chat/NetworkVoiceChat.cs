@@ -18,7 +18,10 @@ namespace P2PNet
     /// <summary>
     /// 룸 음성 채팅 컴포넌트. <see cref="NetworkManager"/>의 연결이 생기면 Core <see cref="VoiceChat"/>를 붙여서
     /// 마이크를 20 ms 프레임으로 잘라 보내고, 말하는 사람마다 자식 오브젝트에 AudioSource를 만들어 재생합니다.
-    /// 3D 음성이 필요하면 <see cref="SpeakerAdded"/>에서 받은 AudioSource를 플레이어 아바타로 옮기고 spatialBlend를 올리세요.
+    /// 기본은 3D 음성입니다(<see cref="Spatial"/>). 말하는 사람의 AudioSource를 매 프레임 그 플레이어의 아바타 위치로 옮기므로
+    /// <c>AudioSource.PlayClipAtPoint</c>처럼 AudioListener와의 거리에 따라 작아집니다.
+    /// 아바타는 그 플레이어가 Input Authority를 가진 NetworkObject이고, <see cref="SetSpeakerAnchor"/>나
+    /// <see cref="SpeakerAnchorResolver"/>로 바꿀 수 있습니다. 아바타가 없으면(로비 등) <see cref="HearSpeakersWithoutAvatar"/>에 따라 2D로 듣습니다.
     /// </summary>
     /// <remarks>
     /// 모바일은 마이크 권한을 게임이 먼저 받아야 합니다. WebGL은 Unity Microphone을 지원하지 않아 듣기만 합니다.
@@ -29,6 +32,12 @@ namespace P2PNet
     [AddComponentMenu("P2PNet/Network Voice Chat")]
     public sealed class NetworkVoiceChat : MonoBehaviour
     {
+        /// <summary>아바타를 찾지 못한 말하는 사람을 다시 찾는 간격(초).</summary>
+        internal const float AnchorRetrySeconds = 0.5f;
+
+        [Tooltip("NetworkManager to follow. Empty uses a NetworkManager on this object or its parents, then NetworkManager.Instance.")]
+        public NetworkManager Manager;
+
         [Header("Capture")]
         [Tooltip("Capture and send the microphone. Turn off for listen-only players.")]
         public bool CaptureEnabled = true;
@@ -70,11 +79,35 @@ namespace P2PNet
         [Range(10, 200)]
         public int MaxFramesPerSecond = 60;
 
+        [Header("Spatial audio")]
+        [Tooltip("Play each speaker at their avatar's position so the voice gets quieter with distance from the AudioListener, like AudioSource.PlayClipAtPoint. Off plays every voice as 2D.")]
+        public bool Spatial = true;
+
+        [Tooltip("How the voice gets quieter between Min Distance and Max Distance. Ignored when Speaker Template is set (its settings are used).")]
+        public AudioRolloffMode Rolloff = AudioRolloffMode.Linear;
+
+        [Tooltip("Within this distance the voice plays at full volume.")]
+        [Min(0f)]
+        public float MinDistance = 2f;
+
+        [Tooltip("Distance at which the voice stops getting quieter (silent with Linear rolloff).")]
+        [Min(0.01f)]
+        public float MaxDistance = 30f;
+
+        [Tooltip("Play speakers that have no avatar (lobby, spectators) as 2D. Off keeps them silent until they have one.")]
+        public bool HearSpeakersWithoutAvatar = true;
+
         /// <summary>PushToTalk 모드에서 보낼지. 게임 입력(키, 버튼)에서 켜고 끄세요.</summary>
         [NonSerialized] public bool PushToTalk;
 
         /// <summary>내장 코덱 대신 쓸 코덱. 연결 전에 설정해야 하며 모든 플레이어가 같은 코덱을 써야 합니다.</summary>
         [NonSerialized] public IVoiceCodec CodecOverride;
+
+        /// <summary>
+        /// 말하는 사람의 소리를 낼 위치를 고릅니다. null을 돌려주면 기본 규칙(그 플레이어가 Input Authority를 가진 NetworkObject)을 씁니다.
+        /// <see cref="SetSpeakerAnchor"/>로 정한 위치가 더 우선합니다.
+        /// </summary>
+        [NonSerialized] public Func<PlayerRef, Transform> SpeakerAnchorResolver;
 
         /// <summary>말하는 사람의 AudioSource가 생겼을 때.</summary>
         public event Action<PlayerRef, AudioSource> SpeakerAdded;
@@ -85,6 +118,9 @@ namespace P2PNet
         [NonSerialized] private VoiceChat _voice;
         [NonSerialized] private IRoomConnection _bound;
         [NonSerialized] private readonly Dictionary<PlayerRef, VoiceAudioOutput> _outputs = new Dictionary<PlayerRef, VoiceAudioOutput>();
+        [NonSerialized] private readonly Dictionary<PlayerRef, Transform> _fixedAnchors = new Dictionary<PlayerRef, Transform>();
+        [NonSerialized] private readonly Dictionary<PlayerRef, SpeakerPlacement> _placements = new Dictionary<PlayerRef, SpeakerPlacement>();
+        [NonSerialized] private NetworkManager _boundManager;
         [NonSerialized] private readonly HashSet<PlayerRef> _muted = new HashSet<PlayerRef>();
         [NonSerialized] private readonly List<PlayerRef> _scratch = new List<PlayerRef>();
         [NonSerialized] private AudioClip _onesClip;
@@ -136,10 +172,38 @@ namespace P2PNet
 
         public bool IsMuted(PlayerRef player) => _muted.Contains(player);
 
+        /// <summary>
+        /// 이 플레이어의 목소리를 <paramref name="anchor"/> 위치에서 냅니다(아바타 대신 머리 뼈 등). null이면 지정을 지웁니다.
+        /// 룸이 바뀌어도 남으니, 플레이어가 나가면 지우세요.
+        /// </summary>
+        public void SetSpeakerAnchor(PlayerRef player, Transform anchor)
+        {
+            if (!player.IsValid) return;
+            if (anchor == null) _fixedAnchors.Remove(player);
+            else _fixedAnchors[player] = anchor;
+            if (_placements.TryGetValue(player, out var placement)) placement.NextLookup = 0;
+        }
+
+        /// <summary>이 플레이어의 목소리가 지금 나는 위치. 2D로 듣고 있거나 말하는 사람이 아니면 null.</summary>
+        public Transform GetSpeakerAnchor(PlayerRef player) =>
+            _placements.TryGetValue(player, out var placement) ? placement.Anchor : null;
+
         private void Update()
         {
             Bind();
             if (_voice != null) Capture();
+        }
+
+        private void LateUpdate()
+        {
+            if (_outputs.Count == 0) return;
+            float now = Time.unscaledTime;
+            foreach (var pair in _outputs)
+            {
+                if (pair.Value == null) continue;
+                if (!_placements.TryGetValue(pair.Key, out var placement)) continue;
+                Place(pair.Key, pair.Value, placement, now);
+            }
         }
 
         private void OnDisable() => Unbind();
@@ -158,10 +222,17 @@ namespace P2PNet
             MaxFramesPerSecond = Mathf.Clamp(MaxFramesPerSecond, 10, 200),
         };
 
+        internal NetworkManager ResolveManager()
+        {
+            if (Manager != null) return Manager;
+            var own = GetComponentInParent<NetworkManager>();
+            return own != null ? own : NetworkManager.Instance;
+        }
+
         private void Bind()
         {
             if (!isActiveAndEnabled) return;
-            var manager = NetworkManager.Instance;
+            var manager = ResolveManager();
             var connection = manager != null ? manager.Connection : null;
             if (connection == _bound) return;
             Unbind();
@@ -178,6 +249,7 @@ namespace P2PNet
                 return;
             }
             _bound = connection;
+            _boundManager = manager;
             _voice = new VoiceChat(connection, CreateSettings(), codec);
             foreach (var p in _muted) _voice.Mute(p);
             _voice.SpeakerAdded += OnSpeakerAdded;
@@ -195,10 +267,12 @@ namespace P2PNet
             }
             _voice = null;
             _bound = null;
+            _boundManager = null;
             _scratch.Clear();
             _scratch.AddRange(_outputs.Keys);
             foreach (var p in _scratch) OnSpeakerRemoved(p);
             _outputs.Clear();
+            _placements.Clear();
             _transmitting = false;
         }
 
@@ -335,8 +409,12 @@ namespace P2PNet
             source.clip = GetOnesClip();
             source.loop = true;
             source.playOnAwake = false;
+            if (SpeakerTemplate == null) ApplySpatialSettings(source);
             var output = go.AddComponent<VoiceAudioOutput>();
             output.Attach(stream, source);
+            var placement = new SpeakerPlacement { Blend = source.spatialBlend };
+            _placements[player] = placement;
+            Place(player, output, placement, Time.unscaledTime);
             source.Play();
             _outputs[player] = output;
             try
@@ -353,6 +431,7 @@ namespace P2PNet
         {
             if (!_outputs.TryGetValue(player, out var output)) return;
             _outputs.Remove(player);
+            _placements.Remove(player);
             try
             {
                 SpeakerRemoved?.Invoke(player);
@@ -366,6 +445,92 @@ namespace P2PNet
                 output.Detach();
                 Destroy(output.gameObject);
             }
+        }
+
+        // ---- 3D 위치 ----
+
+        private sealed class SpeakerPlacement
+        {
+            /// <summary>아바타가 있을 때 쓰는 spatialBlend(템플릿 값, 템플릿이 없으면 1).</summary>
+            public float Blend = 1f;
+            public Transform Anchor;
+            /// <summary>기본 규칙으로 찾은 아바타. Input Authority가 바뀌거나 사라지면 다시 찾습니다.</summary>
+            public NetworkObject Avatar;
+            public float NextLookup;
+        }
+
+        // 템플릿이 없을 때 3D 설정을 넣습니다. Spatial은 매 프레임 Place에서 반영하므로 여기서는 보지 않습니다.
+        private void ApplySpatialSettings(AudioSource source)
+        {
+            source.spatialBlend = 1f;
+            source.rolloffMode = Rolloff;
+            float min = Mathf.Max(0f, MinDistance);
+            source.minDistance = min;
+            source.maxDistance = Mathf.Max(min + 0.01f, MaxDistance);
+            // 매 프레임 위치를 옮기므로(순간이동 포함) 도플러로 음이 흔들리지 않게 끕니다.
+            source.dopplerLevel = 0f;
+        }
+
+        private void Place(PlayerRef player, VoiceAudioOutput output, SpeakerPlacement placement, float now)
+        {
+            var source = output.Source;
+            if (source == null) return;
+            bool spatial = Spatial && placement.Blend > 0f;
+            Transform anchor = spatial ? FindAnchor(player, placement, now) : null;
+            placement.Anchor = anchor;
+            if (anchor != null)
+            {
+                output.transform.position = anchor.position;
+                source.spatialBlend = placement.Blend;
+                source.mute = false;
+            }
+            else
+            {
+                source.spatialBlend = 0f;
+                source.mute = spatial && !HearSpeakersWithoutAvatar;
+            }
+        }
+
+        private Transform FindAnchor(PlayerRef player, SpeakerPlacement placement, float now)
+        {
+            if (_fixedAnchors.TryGetValue(player, out var fixedAnchor))
+            {
+                if (fixedAnchor != null) return fixedAnchor;
+                _fixedAnchors.Remove(player);
+            }
+            if (SpeakerAnchorResolver != null)
+            {
+                Transform custom = null;
+                try
+                {
+                    custom = SpeakerAnchorResolver(player);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogException(ex, this);
+                }
+                if (custom != null) return custom;
+            }
+            var avatar = placement.Avatar;
+            if (avatar != null && avatar.IsSpawned && avatar.InputAuthority == player) return avatar.transform;
+            placement.Avatar = null;
+            if (now < placement.NextLookup) return null;
+            placement.NextLookup = now + AnchorRetrySeconds;
+            placement.Avatar = FindAvatar(_boundManager, player);
+            return placement.Avatar != null ? placement.Avatar.transform : null;
+        }
+
+        /// <summary>그 플레이어가 Input Authority를 가진 첫 NetworkObject(생성 순서). 없으면 null.</summary>
+        internal static NetworkObject FindAvatar(NetworkManager manager, PlayerRef player)
+        {
+            if (manager == null || !player.IsValid) return null;
+            var objects = manager.SpawnedObjects;
+            for (int i = 0; i < objects.Count; i++)
+            {
+                var obj = objects[i];
+                if (obj != null && obj.IsSpawned && obj.InputAuthority == player) return obj;
+            }
+            return null;
         }
 
         private AudioClip GetOnesClip()

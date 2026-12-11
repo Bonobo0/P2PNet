@@ -18,6 +18,9 @@ namespace P2PNet
         [Serializable]
         public sealed class TextChatEvent : UnityEvent<string, string> { }
 
+        [Tooltip("NetworkManager to follow. Empty uses a NetworkManager on this object or its parents, then NetworkManager.Instance.")]
+        public NetworkManager Manager;
+
         [Tooltip("Maximum UTF-8 bytes per message (1-256). Longer text is cut.")]
         [Range(1, TextChat.MaxTextBytes)]
         public int MaxTextBytes = TextChat.MaxTextBytes;
@@ -99,10 +102,17 @@ namespace P2PNet
             EchoLocal = EchoLocal,
         };
 
+        internal NetworkManager ResolveManager()
+        {
+            if (Manager != null) return Manager;
+            var own = GetComponentInParent<NetworkManager>();
+            return own != null ? own : NetworkManager.Instance;
+        }
+
         private void Bind()
         {
             if (!isActiveAndEnabled) return;
-            var manager = NetworkManager.Instance;
+            var manager = ResolveManager();
             var connection = manager != null ? manager.Connection : null;
             if (connection == _bound) return;
             Unbind();

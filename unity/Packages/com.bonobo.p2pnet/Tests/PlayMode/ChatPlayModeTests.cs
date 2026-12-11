@@ -14,12 +14,14 @@ namespace P2PNet.Tests
     public class ChatPlayModeTests
     {
         private const float Timeout = 15f;
+        private const uint AvatarPrefabId = 100;
 
         private sealed class Peer
         {
             public NetworkManager Manager;
             public NetworkTextChat Text;
             public NetworkVoiceChat Voice;
+            public TestGameCallbacks Game;
             public readonly List<TextChatMessage> Messages = new List<TextChatMessage>();
             public readonly List<PlayerRef> Speakers = new List<PlayerRef>();
         }
@@ -27,9 +29,19 @@ namespace P2PNet.Tests
         private readonly List<UnityEngine.Object> _created = new List<UnityEngine.Object>();
         private readonly List<Peer> _peers = new List<Peer>();
         private FakeSteamNetwork _network;
+        private NetworkObject _avatarTemplate;
 
         [SetUp]
-        public void SetUp() => _network = new FakeSteamNetwork();
+        public void SetUp()
+        {
+            _network = new FakeSteamNetwork();
+            var template = new GameObject("ChatAvatar");
+            template.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(template); // 활성 씬 밖에 둬야 씬 오브젝트로 잡히지 않습니다.
+            _avatarTemplate = template.AddComponent<NetworkObject>();
+            template.AddComponent<TestMoverBehaviour>();
+            _created.Add(template);
+        }
 
         [TearDown]
         public void TearDown()
@@ -42,7 +54,7 @@ namespace P2PNet.Tests
             _created.Clear();
         }
 
-        private Peer CreatePeer(string name)
+        private Peer CreatePeer(string name, bool withAvatars = false)
         {
             var config = NetworkConfig.CreateDefault();
             config.Mode = NetworkMode.Steam;
@@ -54,8 +66,15 @@ namespace P2PNet.Tests
 
             var go = new GameObject(name);
             _created.Add(go);
-            var peer = new Peer { Manager = go.AddComponent<NetworkManager>() };
+            var peer = new Peer();
+            if (withAvatars) peer.Game = go.AddComponent<TestGameCallbacks>();
+            peer.Manager = go.AddComponent<NetworkManager>();
             peer.Manager.Config = config;
+            if (withAvatars)
+            {
+                peer.Manager.Prefabs.Register(_avatarTemplate, AvatarPrefabId);
+                peer.Game.AvatarPrefab = _avatarTemplate;
+            }
             peer.Manager.SteamPlatform = _network.CreateUser(name);
             peer.Text = go.AddComponent<NetworkTextChat>();
             peer.Text.MessageReceived += m => peer.Messages.Add(m);
@@ -111,10 +130,90 @@ namespace P2PNet.Tests
             Assert.IsNotNull(source);
             Assert.IsTrue(source.isPlaying);
             Assert.IsTrue(host.Voice.IsSpeaking(client.Manager.LocalPlayer));
+            // 세션이 없어 아바타가 없으면 2D로 들립니다.
+            Assert.AreEqual(0f, source.spatialBlend);
+            Assert.IsFalse(source.mute);
+            Assert.IsNull(host.Voice.GetSpeakerAnchor(client.Manager.LocalPlayer));
 
             var clientPlayer = client.Manager.LocalPlayer;
             client.Manager.Shutdown();
             yield return WaitFor(() => host.Voice.GetSpeakerSource(clientPlayer) == null, "speaker removed after leave");
+        }
+
+        private static NetworkObject AvatarOf(Peer on, PlayerRef player)
+        {
+            foreach (var obj in on.Manager.SpawnedObjects)
+                if (obj != null && obj.InputAuthority == player) return obj;
+            return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Voice_PlaysAtTheSpeakersAvatar_AndFallsBackTo2D()
+        {
+            var host = CreatePeer("VoiceHost", withAvatars: true);
+            var client = CreatePeer("VoiceClient", withAvatars: true);
+            client.Game.InputDx = 1;
+            yield return WaitTask(host.Manager.CreateRoomAsync(new CreateRoomOptions { Name = "voice", MaxPlayers = 4 }), "CreateRoomAsync");
+            yield return WaitTask(client.Manager.JoinRoomAsync(host.Manager.Room.Code), "JoinRoomAsync");
+            var clientPlayer = client.Manager.LocalPlayer;
+            yield return WaitFor(() => AvatarOf(host, clientPlayer) != null, "client avatar on the host");
+            yield return WaitFor(() => client.Voice.Voice != null && host.Voice.Voice != null, "voice bound");
+
+            var pcm = new short[client.Voice.Voice.Codec.FrameSamples];
+            for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)(8000 * Math.Sin(i * 0.2));
+            for (int f = 0; f < 5; f++) Assert.IsTrue(client.Voice.Voice.SendFrame(pcm));
+            yield return WaitFor(() => host.Voice.GetSpeakerSource(clientPlayer) != null, "client voice on the host");
+            yield return null; // LateUpdate에서 위치를 맞춥니다.
+
+            var avatar = AvatarOf(host, clientPlayer);
+            var source = host.Voice.GetSpeakerSource(clientPlayer);
+            Assert.AreSame(avatar.transform, host.Voice.GetSpeakerAnchor(clientPlayer));
+            Assert.AreEqual(1f, source.spatialBlend);
+            Assert.AreEqual(AudioRolloffMode.Linear, source.rolloffMode);
+            Assert.AreEqual(host.Voice.MinDistance, source.minDistance);
+            Assert.AreEqual(host.Voice.MaxDistance, source.maxDistance);
+            Assert.AreEqual(0f, source.dopplerLevel);
+
+            // 아바타가 움직이면 소리 위치도 따라갑니다(클라이언트 입력 +1).
+            yield return WaitFor(() => avatar.transform.position.x >= 5, "client avatar moved on the host");
+            yield return null;
+            Assert.Less(Vector3.Distance(avatar.transform.position, source.transform.position), 1.5f);
+
+            // 직접 정한 위치가 아바타보다 우선합니다.
+            var head = new GameObject("Head");
+            _created.Add(head);
+            head.transform.position = new Vector3(0, 50, 0);
+            host.Voice.SetSpeakerAnchor(clientPlayer, head.transform);
+            yield return null;
+            Assert.AreSame(head.transform, host.Voice.GetSpeakerAnchor(clientPlayer));
+            Assert.AreEqual(new Vector3(0, 50, 0), source.transform.position);
+            host.Voice.SetSpeakerAnchor(clientPlayer, null);
+
+            // Spatial을 끄면 2D로 듣습니다.
+            host.Voice.Spatial = false;
+            yield return null;
+            Assert.AreEqual(0f, source.spatialBlend);
+            Assert.IsNull(host.Voice.GetSpeakerAnchor(clientPlayer));
+            host.Voice.Spatial = true;
+            yield return null;
+            Assert.AreEqual(1f, source.spatialBlend);
+        }
+
+        [UnityTest]
+        public IEnumerator Voice_WithoutAvatar_IsSilent_WhenHearSpeakersWithoutAvatarIsOff()
+        {
+            var host = CreatePeer("QuietHost");
+            var client = CreatePeer("QuietClient");
+            host.Voice.HearSpeakersWithoutAvatar = false;
+            yield return WaitTask(host.Manager.CreateRoomAsync(new CreateRoomOptions { Name = "quiet", MaxPlayers = 4 }), "CreateRoomAsync");
+            yield return WaitTask(client.Manager.JoinRoomAsync(host.Manager.Room.Code), "JoinRoomAsync");
+            yield return WaitFor(() => client.Voice.Voice != null && host.Voice.Voice != null, "voice bound");
+            var pcm = new short[client.Voice.Voice.Codec.FrameSamples];
+            for (int f = 0; f < 5; f++) Assert.IsTrue(client.Voice.Voice.SendFrame(pcm));
+            var clientPlayer = client.Manager.LocalPlayer;
+            yield return WaitFor(() => host.Voice.GetSpeakerSource(clientPlayer) != null, "client voice on the host");
+            yield return null;
+            Assert.IsTrue(host.Voice.GetSpeakerSource(clientPlayer).mute);
         }
     }
 }

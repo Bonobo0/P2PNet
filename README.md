@@ -11,7 +11,7 @@ A host-authoritative P2P multiplayer stack for Unity 6 party games (up to 8 play
   - `NetworkManager`: lobby, session, spawning, scene changes.
   - `NetworkObject` / `NetworkBehaviour`: `[Networked]` and `[Rpc]` source generator.
   - `NetworkTransform`, `NetworkRigidbody`, `NetworkAnimator`, `NetworkParticleSystem`.
-  - `NetworkTextChat`, `NetworkVoiceChat`: room text chat (whispers, rate limits) and voice chat (push-to-talk, voice activity, 3D voice).
+  - `NetworkTextChat`, `NetworkVoiceChat`: room text chat (whispers, rate limits) and voice chat (push-to-talk, voice activity, 3D voice that follows each speaker's avatar and fades with distance).
 - **Connectivity**: peers connect directly to the host when possible (hole punching) and fall back to the server relay automatically when they cannot.
 - **Game loop**: tick-based (30 Hz by default). Snapshot interpolation or client prediction with reconciliation can be chosen per object, and when the host leaves another player takes over as host.
 

@@ -14,7 +14,7 @@ P2PNet has optional text chat and voice chat for the players in a room. They wor
 
 ## Text chat
 
-Add **Network Text Chat** (`Add Component > P2PNet > Network Text Chat`) to any object in the scene, next to the `NetworkManager` or elsewhere. It attaches itself when the manager joins a room.
+Add **Network Text Chat** (`Add Component > P2PNet > Network Text Chat`) to any object in the scene, next to the `NetworkManager` or elsewhere. It attaches itself when the manager joins a room. It follows the `NetworkManager` in its `Manager` field, or else one on the same object or a parent, or else `NetworkManager.Instance`. `NetworkVoiceChat` finds its manager the same way.
 
 ```csharp
 public class ChatPanel : MonoBehaviour
@@ -64,12 +64,21 @@ Add **Network Voice Chat** (`Add Component > P2PNet > Network Voice Chat`). It n
 voice.TransmitMode = VoiceTransmitMode.PushToTalk;
 void Update() => voice.PushToTalk = Input.GetKey(KeyCode.V);
 
-voice.SpeakerAdded += (player, source) =>
-{
-    // 3D voice: move the speaker's AudioSource onto the player's avatar
-    source.transform.SetParent(FindAvatar(player).transform, false);
-    source.spatialBlend = 1f;
-};
+```
+
+### Voice by distance (3D)
+
+Voice is 3D by default, like `AudioSource.PlayClipAtPoint`. Each speaker's voice plays from that player's avatar and gets quieter with the distance to the `AudioListener` (usually on the camera). Nothing needs to be set up for this.
+
+- The avatar is the first spawned `NetworkObject` whose Input Authority is that player. The voice follows it every frame, and a respawned avatar is found again within half a second.
+- With the default settings the voice is at full volume within 2 m and fades out linearly to silence at 30 m (`Rolloff`, `MinDistance`, `MaxDistance`).
+- A speaker with no avatar, such as in the lobby before the game starts, is heard as normal 2D voice. Turn off `HearSpeakersWithoutAvatar` to keep them silent until they have one.
+- To play the voice from another point, such as the head bone, call `SetSpeakerAnchor(player, transform)`, or set `SpeakerAnchorResolver` to pick a `Transform` for any player. `GetSpeakerAnchor(player)` shows where a voice is playing from.
+- Turn off `Spatial` for a game where everyone hears everyone at the same volume.
+
+```csharp
+voice.MaxDistance = 15f;                                    // hear players up to 15 m away
+voice.SpeakerAnchorResolver = player => FindHead(player);   // optional: play from the head, not the avatar root
 ```
 
 | Field | Default | Meaning |
@@ -82,11 +91,17 @@ voice.SpeakerAdded += (player, source) =>
 | `InputGain` | 1 | Microphone gain |
 | `SelfMuted` | false | Stop sending without releasing the microphone |
 | `SampleRate` | 16000 | 8000, 12000, 16000, 24000 or 48000. Every player must use the same value |
-| `SpeakerTemplate` | none | An `AudioSource` whose settings (mixer group, volume, spatial blend, distances) each speaker copies |
+| `Manager` | none | `NetworkManager` to follow. Empty = one on this object or a parent, then `NetworkManager.Instance` |
+| `SpeakerTemplate` | none | An `AudioSource` whose settings (mixer group, volume, spatial blend, rolloff, distances) each speaker copies. When set, its 3D settings are used instead of the fields below |
 | `JitterFrames` | 3 | Frames (20 ms each) to buffer before playing. Higher hides network jitter but adds delay |
 | `MaxFramesPerSecond` | 60 | Frames the host accepts from one sender per second |
+| `Spatial` | true | Play each voice at the speaker's avatar (3D). Off = every voice is 2D |
+| `Rolloff` | `Linear` | How the voice fades between `MinDistance` and `MaxDistance` (`Logarithmic`, `Linear`) |
+| `MinDistance` | 2 | Full volume within this distance |
+| `MaxDistance` | 30 | The voice stops fading here (silent with `Linear`) |
+| `HearSpeakersWithoutAvatar` | true | Hear speakers with no avatar as 2D. Off = silent until they have one |
 
-- Each speaker gets a child object with an `AudioSource`. `SpeakerAdded`/`SpeakerRemoved` tell you when, and `GetSpeakerSource(player)` returns it. Move it, change its volume, or route it to a mixer group as with any `AudioSource`.
+- Each speaker gets a child object with an `AudioSource`. `SpeakerAdded`/`SpeakerRemoved` tell you when, and `GetSpeakerSource(player)` returns it. Change its volume or route it to a mixer group as with any `AudioSource`. Its position is set every frame while `Spatial` is on. `Rolloff`, `MinDistance` and `MaxDistance` are applied when a speaker's `AudioSource` is created, and Doppler is turned off on it.
 - `IsSpeaking(player)` is true while that player's voice has been heard in the last 0.25 seconds, for a speaking icon. `IsTransmitting` and `InputLevel` show your own state.
 - `Mute(player)` stops playing that player (their frames are dropped on arrival). Mutes stay set when you change rooms, but a `PlayerRef` is only valid in its room.
 - Lost or late frames are filled in briefly and then dropped, so voice stays close to real time instead of drifting behind.

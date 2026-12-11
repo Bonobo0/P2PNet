@@ -656,10 +656,11 @@ Steam API는 메인 스레드에서만 부릅니다. `SteamLobbyClient`의 요�
 
 - 코덱: 1바이트 id를 가진 `IVoiceCodec`입니다. 기본 `ImaAdpcmCodec`(id 1)은 IMA ADPCM으로 샘플당 4비트, 16 kHz × 20 ms 프레임이 164바이트(약 66 kbit/s)입니다. 네이티브 코드가 없고, 프레임마다 따로 디코딩되므로 잃어버린 프레임이 뒤 프레임을 망치지 않습니다. 앱은 128 이상의 id로 자기 코덱(예: Opus)을 `RegisterCodec`으로 등록할 수 있습니다.
 - `VoiceStream`(말하는 사람마다 하나, 스레드 안전): 프레임을 `sequence` 자리에 넣습니다. `JitterFrames`(3)개가 쌓이면 재생을 시작하고, 모자라면 멈추고 다시 쌓습니다. `MaxConcealedFrames`까지의 빈틈은 `DecodeMissing`(마지막 샘플에서 줄어드는 소리)으로 채우고, 이미 재생한 것보다 오래된 프레임은 버리고, 넘치면 가장 오래된 프레임을 버립니다. 읽는 쪽이 출력 샘플레이트로 리샘플합니다.
-- 재생: 말하는 사람마다 `SpeakerTemplate` 설정을 복사한 자식 `AudioSource`를 두고(3D 사운드와 믹서 그룹이 그대로 됨) 1로 채운 클립을 반복 재생합니다. `VoiceAudioOutput.OnAudioFilterRead`가 오디오 스레드에서 스트림 샘플을 곱합니다.
+- 재생: 말하는 사람마다 `SpeakerTemplate` 설정을 복사한 자식 `AudioSource`를 두고(3D 사운드와 믹서 그룹이 그대로 됨) 1로 채운 클립을 반복 재생합니다. `VoiceAudioOutput.OnAudioFilterRead`가 오디오 스레드에서 스트림 샘플을 곱합니다. 곱하는 방식이라 소스의 거리 감쇠와 좌우 위치가 그대로 남습니다.
+- 3D 위치: `LateUpdate`에서 말하는 사람의 `AudioSource`를 기준 위치로 옮깁니다. 순서는 `SetSpeakerAnchor`, `SpeakerAnchorResolver`, 그 플레이어가 Input Authority를 가진 첫 `NetworkObject`입니다(없으면 0.5초마다 다시 찾음). 기준 위치가 없으면 2D로 재생합니다(`HearSpeakersWithoutAvatar`가 꺼져 있으면 음소거). 기본값은 `Linear` 감쇠 2~30 m, 도플러 끔입니다.
 - 입력: WebGL에는 `Microphone`이 없습니다. 컴포넌트가 로그를 한 번 남기고 듣기만 합니다.
 
 ### 10.3 검증
 
 - dotnet(`P2PNet.Core.Tests/Chat`, 인프로세스 룸): 텍스트 전달, 귓속말 경로, origin 덮어쓰기, 속도 제한, 정리, 음소거, 멤버 이탈. 코덱 품질(SNR), 독립 프레임, 잘못된 입력, 스트림 순서/부족/늦은 프레임/재시작/넘침, 리샘플러, 음성 전달과 제한.
-- Unity: EditMode 컴포넌트 설정(`ChatComponentTests`), 가짜 Steam 위의 `NetworkManager` 두 개 사이 텍스트와 음성(`ChatPlayModeTests`). Unity 어셈블리로 컴파일까지 확인했고 이번 변경에서 실행하지는 못했습니다. 마이크 입력과 실제 소리 재생은 에디터에서 직접 확인해야 합니다.
+- Unity: EditMode 컴포넌트 설정(`ChatComponentTests`), 가짜 Steam 위의 `NetworkManager` 두 개 사이 텍스트와 음성(`ChatPlayModeTests`, 말하는 사람 아바타를 따라가는 3D 음성 포함). Unity 어셈블리로 컴파일까지 확인했고 이번 변경에서 실행하지는 못했습니다. 마이크 입력과 실제 소리 재생은 에디터에서 직접 확인해야 합니다.

@@ -153,8 +153,8 @@ ID ranges: baked IDs have the top bit (0x80000000) set, scene objects have the 0
 | `NetworkRigidbody` | `Body`, `SimulatedVelocity`, `IsDriven` |
 | `NetworkAnimator` | `SetTrigger(string name)`, `SetTrigger(int hash)`, `Animator` |
 | `NetworkParticleSystem` | `Play()`, `Stop()`, `Emit(int count)`, `Seed`, `Particles` |
-| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, event `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(name, text)`. Fields `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory` ([chapter 14](14-chat.md)) |
-| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `Mute`/`Unmute`/`IsMuted`, `Voice`, events `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. Fields `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond` |
+| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, event `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(name, text)`. Fields `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory`, `Manager` ([chapter 14](14-chat.md)) |
+| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `SetSpeakerAnchor(player, transform)`, `GetSpeakerAnchor(player)`, `SpeakerAnchorResolver`, `Mute`/`Unmute`/`IsMuted`, `Voice`, events `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. Fields `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond`, `Spatial`, `Rolloff`, `MinDistance`, `MaxDistance`, `HearSpeakersWithoutAvatar`, `Manager` |
 
 ## Attributes and RPC types
 

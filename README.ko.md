@@ -11,7 +11,7 @@ Unity 6 파티 게임(룸당 최대 8명)용 host-authoritative P2P 멀티플레
   - `NetworkManager`: 로비, 세션, 스폰, 씬 전환.
   - `NetworkObject` / `NetworkBehaviour`: `[Networked]`, `[Rpc]` Source Generator.
   - `NetworkTransform`, `NetworkRigidbody`, `NetworkAnimator`, `NetworkParticleSystem`.
-  - `NetworkTextChat`, `NetworkVoiceChat`: 룸 텍스트 채팅(귓속말, 속도 제한)과 음성 채팅(푸시 투 토크, 음성 감지, 3D 음성).
+  - `NetworkTextChat`, `NetworkVoiceChat`: 룸 텍스트 채팅(귓속말, 속도 제한)과 음성 채팅(푸시 투 토크, 음성 감지, 말하는 사람 아바타 위치에서 나고 거리에 따라 작아지는 3D 음성).
 - **연결**: 가능하면 호스트와 직접 연결(홀펀칭)하고, 안 되면 서버 Relay로 자동 폴백합니다.
 - **게임 루프**: Tick 기반(기본 30Hz)입니다. 스냅샷 보간과 클라이언트 예측/보정을 오브젝트마다 고를 수 있고, 호스트가 나가면 다른 플레이어가 호스트를 이어받습니다.
 
