@@ -108,10 +108,10 @@ namespace P2PNet.Tests
         public void SteamLobby_WithoutAPlatform_FailsWithSteamUnavailable()
         {
             var manager = CreateManager(NetworkMode.Steam);
-            manager.SteamPlatform = null; // Steamworks.NET 어댑터도, 직접 넣은 구현도 없는 프로젝트
+            manager.SteamPlatform = null; // Facepunch.Steamworks 어댑터도, 직접 넣은 구현도 없는 프로젝트
             var error = Assert.Throws<LobbyException>(() => _ = manager.SteamLobby);
             Assert.AreEqual("steam_unavailable", error.ErrorCode);
-            StringAssert.Contains("com.rlabrecque.steamworks.net", error.Message);
+            StringAssert.Contains("Facepunch.Steamworks", error.Message);
         }
     }
 }

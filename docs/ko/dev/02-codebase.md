@@ -23,7 +23,7 @@ unity/Packages/com.bonobo.p2pnet/  UPM 패키지 (Protocol/Core 소스의 원본
   Runtime/Protocol                 asmdef P2PNet.Protocol
   Runtime/Core                     asmdef P2PNet.Core
   Runtime/Unity                    asmdef P2PNet.Unity
-  Runtime/Steam                    asmdef P2PNet.Steam (Steamworks.NET 어댑터. 그 패키지가 있을 때만 컴파일)
+  Runtime/Steam                    asmdef P2PNet.Steam (Facepunch.Steamworks 어댑터. P2PNET_FACEPUNCH가 있을 때만 컴파일)
   Runtime/Unity/Components         내장 컴포넌트
   Runtime/Unity/Lobby              UnityWebRequest HTTP 구현
   Runtime/Unity/Plugins/SourceGen  생성기 DLL (커밋 대상)
@@ -70,7 +70,7 @@ flowchart BT
   SG -. "P2PNet.Unity를 참조하는 어셈블리에 적용" .-> Game
 ```
 
-- `P2PNet.Steam`(그림에 없음)은 `P2PNet.Unity`와 Steamworks.NET을 참조합니다. 다른 어셈블리는 이것을 참조하지 않고, 어댑터가 스스로 `NetworkManager.SteamPlatformFactory`에 등록합니다. Steam 모드의 로직은 Core에 있습니다([아키텍처 9장](../architecture.md#9-steam-모드)).
+- `P2PNet.Steam`(그림에 없음)은 `P2PNet.Unity`와 Facepunch.Steamworks를 참조합니다. 다른 어셈블리는 이것을 참조하지 않고, 어댑터가 스스로 `NetworkManager.SteamPlatformFactory`에 등록합니다. Steam 모드의 로직은 Core에 있습니다([아키텍처 9장](../architecture.md#9-steam-모드)).
 - 서버는 Protocol만 참조합니다. Core(클라이언트)는 서버 이미지에 들어가지 않습니다(`Dockerfile`, `.dockerignore`).
 - Core 테스트는 Core와 Server를 모두 참조해서 인프로세스 서버로 통합 테스트를 합니다.
 - 생성기 DLL은 `P2PNet.Unity` asmdef 폴더 안에 있어서, `P2PNet.Unity`와 그것을 참조하는 어셈블리에만 적용됩니다. Protocol/Core에는 적용되지 않습니다.
@@ -116,6 +116,9 @@ flowchart BT
 | `Steam/SteamLobbyData.cs`, `SteamRoomState.cs` | 로비 데이터 키와 인코딩, 호스트가 게시하는 룸 상태(epoch, PlayerRef 표) |
 | `Steam/SteamLobbyClient.cs` | Steam 로비로 룸 생성/목록/코드 참가/빠른 참가. `InlineAwaitable`(Steam 콜백 스레드에서 이어 실행) |
 | `Steam/SteamRoomConnection.cs`, `.Membership.cs`, `.Links.cs` | Steam 모드 룸 연결: 수명, 멤버 표와 호스트 승계/강퇴/속성, SDR 링크 |
+| `Steam/SteamRoomConnection.Admission.cs` | 룸 입장 확인: 비밀번호 증명, 친구 전용/비공개 확인, 거부, 비밀번호 잠금 |
+| `Chat/TextChat.cs` | `IRoomConnection` 위의 텍스트 채팅(메시지 70): 호스트 전달, 귓속말, 속도 제한, `Sanitize` |
+| `Chat/VoiceChat.cs`, `VoiceCodec.cs`, `VoiceStream.cs`, `VoiceResampler.cs` | 음성 채팅(메시지 71): 호스트 전달과 제한, `IVoiceCodec`와 `ImaAdpcmCodec`, 말하는 사람별 지터 버퍼, 선형 리샘플러 |
 | `Diagnostics/P2PLog.cs` | 로그 |
 
 ### Unity (`Runtime/Unity`)
@@ -134,13 +137,15 @@ flowchart BT
 | `InstanceSlot.cs` | 같은 기기의 동시 실행 인스턴스 번호 |
 | `NetConversions.cs` | Unity 타입 변환과 BitWriter/Reader 확장 |
 | `Components/` | NetworkTransform, NetworkRigidbody, NetworkAnimator, NetworkParticleSystem |
+| `Chat/` | `NetworkTextChat`, `NetworkVoiceChat`(마이크 입력, 말하는 사람별 `AudioSource`), `VoiceAudioOutput`(오디오 스레드 재생) |
 
 ### Steam 어댑터 (`Runtime/Steam`)
 
 | 파일 | 내용 |
 |---|---|
-| `SteamworksPlatform.cs` | Steamworks.NET으로 구현한 `ISteamPlatform`. 로드되면 `NetworkManager.SteamPlatformFactory`에 등록 |
-| `P2PNet.Steam.asmdef` | `versionDefines`로 `com.rlabrecque.steamworks.net`이 있을 때만 컴파일. 데스크톱과 에디터 전용, `autoReferenced: false` |
+| `FacepunchSteamPlatform.cs` | Facepunch.Steamworks로 구현한 `ISteamPlatform`(로비, 릴레이 소켓). 로드되면 `NetworkManager.SteamPlatformFactory`에 등록 |
+| `P2PNet.Steam.asmdef` | `P2PNET_FACEPUNCH`가 있을 때만 컴파일(`defineConstraints`). 데스크톱과 에디터 전용, `autoReferenced: false` |
+| `Editor/FacepunchDefine.cs` | 프로젝트에 `Facepunch.Steamworks.*` DLL이 있으면 Standalone 대상에 `P2PNET_FACEPUNCH`를 넣고, 없으면 뺌. `P2PNET_NO_AUTO_DEFINE`으로 끔 |
 
 ### Server (`server/src/P2PNet.Server`)
 

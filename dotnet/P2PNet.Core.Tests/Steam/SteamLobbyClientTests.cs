@@ -63,9 +63,9 @@ public sealed class SteamLobbyClientTests : IDisposable
     public void CreateRoom_RejectsInvalidOptions_WithoutCreatingALobby()
     {
         var alice = _world.AddPeer("Alice");
-        var password = _world.AwaitError(alice.Lobby.CreateRoomAsync(new CreateRoomOptions { Password = "secret" }));
+        var password = _world.AwaitError(alice.Lobby.CreateRoomAsync(new CreateRoomOptions { Password = new string('p', 65) }));
         Assert.Equal("invalid_request", password.ErrorCode);
-        Assert.Contains("passwords are not supported", password.Message);
+        Assert.Contains("password", password.Message);
 
         Assert.Equal("invalid_request", _world.AwaitError(alice.Lobby.CreateRoomAsync(new CreateRoomOptions { MaxPlayers = 1 })).ErrorCode);
         Assert.Equal("invalid_request", _world.AwaitError(alice.Lobby.CreateRoomAsync(new CreateRoomOptions { MaxPlayers = 9 })).ErrorCode);
@@ -219,8 +219,10 @@ public sealed class SteamLobbyClientTests : IDisposable
         // 목록에 없는 룸: 코드로는 들어갈 수 있고(검색되는 로비), 친구 전용 로비는 코드로 찾을 수 없습니다.
         Assert.Equal(hidden.LobbyId, _world.Await(viewer.Lobby.JoinByCodeAsync(hidden.Room.Code)).LobbyId);
         Assert.Equal("room_not_found", _world.AwaitError(guest.Lobby.JoinByCodeAsync(friends.Room.Code)).ErrorCode);
-        // 친구 전용 로비도 로비 ID(초대, 친구 목록)로는 들어갑니다.
+        // 친구 전용 로비도 로비 ID(초대, 친구 목록)로는 들어갑니다. 호스트는 멤버의 친구만 받아들입니다(SteamAdmissionTests).
+        _world.Connect(hosts[4], friends);
         var invited = _world.AddPeer("Invited");
+        Network.MakeFriends(hosts[4].Platform, invited.Platform);
         Assert.Equal(friends.LobbyId, _world.Await(invited.Lobby.JoinLobbyAsync(friends.LobbyId)).LobbyId);
         _ = race;
         _ = tag;

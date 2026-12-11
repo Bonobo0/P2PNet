@@ -23,7 +23,7 @@ unity/Packages/com.bonobo.p2pnet/  UPM package (original Protocol/Core sources)
   Runtime/Protocol                 asmdef P2PNet.Protocol
   Runtime/Core                     asmdef P2PNet.Core
   Runtime/Unity                    asmdef P2PNet.Unity
-  Runtime/Steam                    asmdef P2PNet.Steam (Steamworks.NET adapter. Compiled only when that package is present)
+  Runtime/Steam                    asmdef P2PNet.Steam (Facepunch.Steamworks adapter. Compiled only with P2PNET_FACEPUNCH)
   Runtime/Unity/Components         built-in components
   Runtime/Unity/Lobby              UnityWebRequest HTTP implementation
   Runtime/Unity/Plugins/SourceGen  generator DLL (committed)
@@ -70,7 +70,7 @@ flowchart BT
   SG -. "applied to assemblies that reference P2PNet.Unity" .-> Game
 ```
 
-- `P2PNet.Steam` (not in the diagram) references `P2PNet.Unity` and Steamworks.NET. No other assembly references it; the adapter registers itself with `NetworkManager.SteamPlatformFactory`. The Steam mode logic is in Core ([architecture chapter 9](../architecture.md#9-steam-mode)).
+- `P2PNet.Steam` (not in the diagram) references `P2PNet.Unity` and Facepunch.Steamworks. No other assembly references it; the adapter registers itself with `NetworkManager.SteamPlatformFactory`. The Steam mode logic is in Core ([architecture chapter 9](../architecture.md#9-steam-mode)).
 - The server references only Protocol. Core (the client) is not in the server image (`Dockerfile`, `.dockerignore`).
 - The Core tests reference both Core and Server and run integration tests against an in-process server.
 - The generator DLL is inside the `P2PNet.Unity` asmdef folder, so it applies only to `P2PNet.Unity` and the assemblies that reference it. It does not apply to Protocol/Core.
@@ -116,6 +116,9 @@ flowchart BT
 | `Steam/SteamLobbyData.cs`, `SteamRoomState.cs` | Lobby data keys and encoding, the room state published by the host (epoch, PlayerRef table) |
 | `Steam/SteamLobbyClient.cs` | Room creation/list/join by code/quick join on Steam lobbies. `InlineAwaitable` (continues on the Steam callback thread) |
 | `Steam/SteamRoomConnection.cs`, `.Membership.cs`, `.Links.cs` | Steam mode room connection: lifetime, member table and host succession/kicks/properties, SDR links |
+| `Steam/SteamRoomConnection.Admission.cs` | Room admission: password proofs, friends-only/private checks, denials, password lockout |
+| `Chat/TextChat.cs` | Text chat on `IRoomConnection` (message 70): host relay, whispers, rate limits, `Sanitize` |
+| `Chat/VoiceChat.cs`, `VoiceCodec.cs`, `VoiceStream.cs`, `VoiceResampler.cs` | Voice chat (message 71): host relay and limits, `IVoiceCodec` and `ImaAdpcmCodec`, per-speaker jitter buffer, linear resampler |
 | `Diagnostics/P2PLog.cs` | Logging |
 
 ### Unity (`Runtime/Unity`)
@@ -134,13 +137,15 @@ flowchart BT
 | `InstanceSlot.cs` | Instance number among concurrently running instances on one device |
 | `NetConversions.cs` | Unity type conversions and BitWriter/Reader extensions |
 | `Components/` | NetworkTransform, NetworkRigidbody, NetworkAnimator, NetworkParticleSystem |
+| `Chat/` | `NetworkTextChat`, `NetworkVoiceChat` (microphone capture, speaker `AudioSource`s), `VoiceAudioOutput` (audio-thread playback) |
 
 ### Steam adapter (`Runtime/Steam`)
 
 | File | Contents |
 |---|---|
-| `SteamworksPlatform.cs` | `ISteamPlatform` implemented with Steamworks.NET. Registers with `NetworkManager.SteamPlatformFactory` when loaded |
-| `P2PNet.Steam.asmdef` | Compiled only when `com.rlabrecque.steamworks.net` is present, through `versionDefines`. Desktop and editor only, `autoReferenced: false` |
+| `FacepunchSteamPlatform.cs` | `ISteamPlatform` implemented with Facepunch.Steamworks (lobbies, relay sockets). Registers with `NetworkManager.SteamPlatformFactory` when loaded |
+| `P2PNet.Steam.asmdef` | Compiled only with `P2PNET_FACEPUNCH` (`defineConstraints`). Desktop and editor only, `autoReferenced: false` |
+| `Editor/FacepunchDefine.cs` | Adds `P2PNET_FACEPUNCH` to the Standalone target when a `Facepunch.Steamworks.*` DLL is in the project, removes it otherwise. `P2PNET_NO_AUTO_DEFINE` turns this off |
 
 ### Server (`server/src/P2PNet.Server`)
 

@@ -11,7 +11,7 @@ namespace P2PNet
     ///
     /// - 룸 API(<see cref="CreateRoomAsync"/>, <see cref="JoinRoomAsync"/>, <see cref="QuickJoinAsync"/>, <see cref="ListRoomsAsync"/>)는
     ///   Server 모드와 같은 이름으로 Steam 로비를 씁니다. 여기에는 Steam에만 있는 것(로비 ID 참가, 초대)이 있습니다.
-    /// - 이 어셈블리는 Steamworks를 참조하지 않습니다. Steamworks.NET 어댑터(P2PNet.Steam 어셈블리)가 있으면
+    /// - 이 어셈블리는 Steamworks를 참조하지 않습니다. Facepunch.Steamworks 어댑터(P2PNet.Steam 어셈블리)가 있으면
     ///   <see cref="SteamPlatformFactory"/>에 자신을 등록합니다. 다른 Steam 래퍼를 쓰거나 테스트할 때는
     ///   <see cref="SteamPlatform"/>에 <see cref="ISteamPlatform"/> 구현을 직접 넣습니다.
     /// </summary>
@@ -20,7 +20,7 @@ namespace P2PNet
         private const string SteamUnavailableCode = "steam_unavailable";
 
         /// <summary>
-        /// 기본 Steam 플랫폼을 만드는 훅. P2PNet.Steam 어셈블리가 로드될 때 등록합니다(Steamworks.NET 패키지가 있을 때만 컴파일됨).
+        /// 기본 Steam 플랫폼을 만드는 훅. P2PNet.Steam 어셈블리가 로드될 때 등록합니다(Facepunch.Steamworks DLL이 있어 P2PNET_FACEPUNCH 심볼이 켜졌을 때만 컴파일됨).
         /// </summary>
         public static Func<ISteamPlatform> SteamPlatformFactory;
 
@@ -40,7 +40,7 @@ namespace P2PNet
         public bool IsSteamMode => _config != null && _config.Mode == NetworkMode.Steam;
 
         /// <summary>
-        /// Steam 기능 구현. 기본값은 <see cref="SteamPlatformFactory"/>가 만든 것(Steamworks.NET)이고, 없으면 null입니다.
+        /// Steam 기능 구현. 기본값은 <see cref="SteamPlatformFactory"/>가 만든 것(Facepunch.Steamworks)이고, 없으면 null입니다.
         /// 직접 넣을 수도 있습니다(세션 중에는 바꿀 수 없음).
         /// </summary>
         public ISteamPlatform SteamPlatform
@@ -68,7 +68,7 @@ namespace P2PNet
                 var platform = SteamPlatform;
                 if (platform == null)
                     throw new LobbyException(0, SteamUnavailableCode,
-                        "Steam mode needs a Steam platform: install the Steamworks.NET package (com.rlabrecque.steamworks.net) or set NetworkManager.SteamPlatform");
+                        "Steam mode needs a Steam platform: add the Facepunch.Steamworks DLLs to the project (Assets/Plugins) or set NetworkManager.SteamPlatform");
                 string key = _config.AppKey;
                 if (_steamLobby == null || _steamLobbyKey != key || _steamLobby.Platform != platform)
                 {
@@ -91,18 +91,41 @@ namespace P2PNet
         public event Action<ulong> SteamJoinRequested;
 
         /// <summary>Steam 로비 ID로 참가합니다(초대 수락, 친구 목록, 룸 목록의 <see cref="RoomSummary.RoomId"/>). Steam 모드 전용입니다.</summary>
-        public Task JoinSteamLobbyAsync(ulong lobbyId, CancellationToken cancellationToken = default)
+        public Task JoinSteamLobbyAsync(ulong lobbyId, CancellationToken cancellationToken = default) =>
+            JoinSteamLobbyAsync(lobbyId, null, cancellationToken);
+
+        /// <summary>
+        /// 비밀번호가 걸린 Steam 로비에 참가합니다. 호스트가 비밀번호(와 친구 전용/비공개 조건)를 확인한 뒤 완료됩니다.
+        /// 틀리면 <see cref="LobbyException"/>(wrong_password, 여러 번 틀리면 rate_limited).
+        /// </summary>
+        public Task JoinSteamLobbyAsync(ulong lobbyId, string password, CancellationToken cancellationToken = default)
         {
             RequireSteamMode();
-            return StartWithSteamAsync((lobby, ct) => lobby.JoinLobbyAsync(lobbyId, ct), cancellationToken);
+            return StartWithSteamAsync((lobby, ct) => lobby.JoinLobbyAsync(lobbyId, password, ct), cancellationToken);
         }
+
+        /// <summary>
+        /// Steam 친구가 들어가 있는 룸 목록(같은 AppKey·버전, 열려 있고 자리가 있는 것). 친구 전용 룸과 목록에 숨긴 공개 룸도 나옵니다(비공개 룸은 빠짐).
+        /// Steam 모드 전용입니다.
+        /// </summary>
+        public Task<System.Collections.Generic.IReadOnlyList<RoomSummary>> ListSteamFriendRoomsAsync(CancellationToken cancellationToken = default)
+        {
+            RequireSteamMode();
+            return SteamLobby.ListFriendRoomsAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// 현재 룸의 공개 범위를 바꿉니다(호스트 전용). 친구 전용/비공개로 바꾸면 이후 참가자만 확인하고, 이미 들어온 멤버는 그대로 둡니다.
+        /// 호스트가 아니거나 Steam 모드 세션이 없으면 false.
+        /// </summary>
+        public bool SetSteamLobbyType(SteamLobbyType type) => _steamConnection != null && _steamConnection.SetLobbyType(type);
 
         /// <summary>룸 목록에서 고른 룸에 참가합니다. Steam 모드는 로비 ID로, Server 모드는 룸 코드로 참가합니다.</summary>
         public Task JoinRoomAsync(RoomSummary room, string password = null, CancellationToken cancellationToken = default)
         {
             if (room == null) throw new ArgumentNullException(nameof(room));
             if (IsSteamMode && ulong.TryParse(room.RoomId, NumberStyles.None, CultureInfo.InvariantCulture, out ulong lobbyId))
-                return JoinSteamLobbyAsync(lobbyId, cancellationToken);
+                return JoinSteamLobbyAsync(lobbyId, password, cancellationToken);
             return JoinRoomAsync(room.Code, password, cancellationToken);
         }
 

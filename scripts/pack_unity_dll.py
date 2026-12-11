@@ -6,7 +6,7 @@ P2PNet 바이너리(DLL) UPM 패키지를 만들고, 원하면 게임 프로젝�
 소스로 컴파일되는 LiteNetLib(asmdef 어셈블리)와 참조가 그대로 맞습니다.
 
 1. unity/ 개발 프로젝트를 Release 코드 최적화로 batchmode 컴파일합니다(-releaseCodeOptimization).
-2. Library/ScriptAssemblies의 P2PNet.Protocol/Core/Unity/Steam/Editor DLL과 PDB, 소스 생성기 DLL을 모아
+2. Library/ScriptAssemblies의 P2PNet.Protocol/Core/Unity/Editor DLL과 PDB, 소스 생성기 DLL, Steam 어댑터 소스를 모아
    unity/Build/com.bonobo.p2pnet에 패키지를 만듭니다. PDB에는 소스가 들어가지 않고 경로와 줄 번호만 들어갑니다.
    메타 GUID는 고정이라 다시 설치해도 씬/프리팹 참조가 유지됩니다.
 3. --install PROJECT: PROJECT/Packages/com.bonobo.p2pnet을 이 패키지로 바꿉니다(임베디드 패키지).
@@ -40,13 +40,11 @@ ASSEMBLIES = [
     ("P2PNet.Unity", "Runtime", "069e3a676a154500bd84d6d2dd3a07b0", "07aeda3323dc47d1987df5e2fc840e49", False),
     ("P2PNet.Editor", "Editor", "a5fc45a0ef714c7b9d522dc69b7766fd", "f731837263f04efb910418e24577b6dd", True),
 ]
-# Steam 모드 어댑터(Steamworks.NET 참조). 데스크톱 플레이어와 에디터에서만, STEAMWORKS_NET 심볼이 있을 때만 로드됩니다.
-# 이 심볼은 Steamworks.NET 패키지가 설치되면 그 패키지의 에디터 스크립트가 Standalone 빌드 대상에 자동으로 넣습니다.
-# Steamworks.NET이 없는 프로젝트에서는 DLL이 로드되지 않으므로 참조 오류가 나지 않습니다.
-# 자동 참조를 끕니다(isExplicitlyReferenced). Steamworks.NET을 지웠는데 심볼만 남은 프로젝트에서 이 DLL이 로드에 실패해도
-# 게임 어셈블리(Assembly-CSharp 등)까지 같이 로드되지 않는 일을 막기 위해서입니다. 어댑터는 스스로 등록하므로 참조할 필요가 없습니다.
-STEAM_ASSEMBLY = ("P2PNet.Steam", "Runtime", "9a932d97cdd24d778989df07ae17b584", "6e1089e280ef4cc9826b54aabf56a0a6")
-STEAM_DEFINE = "STEAMWORKS_NET"
+# Steam 모드 어댑터(Facepunch.Steamworks 참조)는 DLL이 아니라 소스로 넣습니다. Facepunch.Steamworks는 플랫폼마다 어셈블리 이름이
+# 다르므로(Facepunch.Steamworks.Win64/Win32/Posix) 한 번 컴파일한 DLL로는 모든 데스크톱 플랫폼을 맞출 수 없습니다.
+# 게임 프로젝트에서 빌드 대상에 맞는 Facepunch DLL로 컴파일됩니다. asmdef의 defineConstraints(P2PNET_FACEPUNCH)가 그대로 적용되므로
+# Facepunch.Steamworks가 없는 프로젝트에서는 컴파일되지 않습니다. 이 심볼은 P2PNet.Editor.dll의 FacepunchDefine이 넣고 뺍니다.
+STEAM_SOURCE = ("Runtime", "Steam")
 SOURCE_GEN = ("P2PNet.SourceGen", "Analyzers", "21bc6ed3360f485d881b405ebb03ad5a")
 FOLDER_GUIDS = {"Runtime": "267b7e26479444278699b118b36024e8", "Editor": "dae5b864b8bc49e5be7c38df802ad1e5",
                 "Analyzers": "570c5b2eadcf45479e12e7cafdb4c4f4"}
@@ -118,51 +116,6 @@ guid: {guid}
 """
 
 
-def steam_plugin_meta(guid):
-    """에디터와 데스크톱 플레이어(Windows/macOS/Linux)에서만 켜고, STEAMWORKS_NET 심볼을 요구하는 관리 DLL 메타."""
-    standalone = "".join(f"""  - first:
-      Standalone: {target}
-    second:
-      enabled: 1
-      settings:
-        CPU: AnyCPU
-""" for target in ("Linux64", "OSXUniversal", "Win", "Win64"))
-    return f"""fileFormatVersion: 2
-guid: {guid}
-PluginImporter:
-  externalObjects: {{}}
-  serializedVersion: 2
-  iconMap: {{}}
-  executionOrder: {{}}
-  defineConstraints:
-  - {STEAM_DEFINE}
-  isPreloaded: 0
-  isOverridable: 0
-  isExplicitlyReferenced: 1
-  validateReferences: 1
-  platformData:
-  - first:
-      : Any
-    second:
-      enabled: 0
-      settings:
-        Exclude Editor: 0
-        Exclude Linux64: 0
-        Exclude OSXUniversal: 0
-        Exclude Win: 0
-        Exclude Win64: 0
-  - first:
-      Editor: Editor
-    second:
-      enabled: 1
-      settings:
-        DefaultValueInitialized: true
-{standalone}  userData:
-  assetBundleName:
-  assetBundleVariant:
-"""
-
-
 def default_meta(guid):
     return f"fileFormatVersion: 2\nguid: {guid}\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 
@@ -178,6 +131,20 @@ def text_meta(guid):
 def write(path, text):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
+
+
+def copy_steam_source():
+    """Steam 어댑터 소스(.cs, asmdef, 메타)를 그대로 복사합니다. asmdef의 P2PNet 참조는 DLL이 자동 참조되므로 뺍니다."""
+    parent, name = STEAM_SOURCE
+    src_dir = os.path.join(SOURCE_PACKAGE, parent, name)
+    dst_dir = os.path.join(OUT, parent, name)
+    shutil.copytree(src_dir, dst_dir)
+    shutil.copy2(src_dir + ".meta", dst_dir + ".meta")
+    asmdef = os.path.join(dst_dir, "P2PNet.Steam.asmdef")
+    with open(asmdef, encoding="utf-8") as f:
+        data = json.load(f)
+    data["references"] = [r for r in data.get("references", []) if r not in SOURCE_ASMDEFS]
+    write(asmdef, json.dumps(data, indent=4) + "\n")
 
 
 def build_package():
@@ -196,14 +163,7 @@ def build_package():
             shutil.copy2(src, dst)
             write(dst + ".meta", plugin_meta(guid, editor_only) if ext == ".dll" else default_meta(guid))
 
-    name, folder, dll_guid, pdb_guid = STEAM_ASSEMBLY
-    for ext, guid in ((".dll", dll_guid), (".pdb", pdb_guid)):
-        src = os.path.join(SCRIPT_ASSEMBLIES, name + ext)
-        if not os.path.exists(src):
-            fail(f"missing {src}; the dev project must have com.rlabrecque.steamworks.net installed (unity/Packages/manifest.json)")
-        dst = os.path.join(OUT, folder, name + ext)
-        shutil.copy2(src, dst)
-        write(dst + ".meta", steam_plugin_meta(guid) if ext == ".dll" else default_meta(guid))
+    copy_steam_source()
 
     name, folder, guid = SOURCE_GEN
     src = os.path.join(SOURCE_PACKAGE, "Runtime", "Unity", "Plugins", "SourceGen", name + ".dll")

@@ -40,5 +40,9 @@ crashlytics-build.properties
 loadtest-results/
 server-*.csv
 
-# Steamworks.NET이 개발 프로젝트 루트에 만드는 App ID 파일
+# 개발 프로젝트 루트의 Steam App ID 파일(직접 만듭니다)
 unity/steam_appid.txt
+
+# 개발 프로젝트에 직접 넣는 Facepunch.Steamworks DLL과 steam_api 네이티브 라이브러리
+unity/Assets/Plugins/Facepunch/
+unity/Assets/Plugins/Facepunch.meta

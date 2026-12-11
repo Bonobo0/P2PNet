@@ -171,7 +171,8 @@ scripts/unity-test.sh [EditMode|PlayMode|All] [--project PATH] [--filter NAME] [
 | `WaitFor(condition, what)`, `WaitTask(task, what)` | `NetworkManagerPlayModeTests.cs` | 봇을 돌리며 프레임을 넘김. 기본 20초 |
 | `TestSceneManager` | `.Scenes.cs` | Build Settings 없이 런타임 씬을 만드는 씬 로더 |
 | `SteamModePlayModeTests.CreatePeer(name)` | `SteamModePlayModeTests.cs` | `Mode = Steam`, 가짜 Steam 사용자를 가진 NetworkManager. 서버 없이 돕니다 |
-| `SteamworksLiveTests` | `SteamworksLiveTests.cs` | 실제 Steam(Steamworks.NET) 확인. 패키지나 Steam 클라이언트가 없으면 Ignore. 계정 하나로 되는 것만 봄 |
+| `SteamworksLiveTests` | `SteamworksLiveTests.cs` | 실제 Steam(Facepunch.Steamworks 어댑터) 확인. Facepunch DLL이나 Steam 클라이언트가 없으면 Ignore. 계정 하나로 되는 것만 봄 |
+| `ChatPlayModeTests` | `ChatPlayModeTests.cs` | 가짜 Steam 위의 Steam 모드 매니저 두 개 사이의 `NetworkTextChat`, `NetworkVoiceChat`(마이크 끔, `Voice.SendFrame`으로 프레임 전송) |
 
 PlayMode 테스트를 쓸 때 주의할 점:
 

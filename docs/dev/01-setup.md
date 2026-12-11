@@ -79,13 +79,12 @@ The package is in `unity/Packages/com.bonobo.p2pnet` in the repository. Tests ru
 ```json
 {
   "scopedRegistries": [
-    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.revenantx.litenetlib", "com.rlabrecque.steamworks.net"] }
+    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.revenantx.litenetlib"] }
   ],
   "testables": ["com.bonobo.p2pnet"],
   "dependencies": {
     "com.bonobo.p2pnet": "file:/absolute/path/P2PNet/unity/Packages/com.bonobo.p2pnet",
     "com.revenantx.litenetlib": "2.1.4",
-    "com.rlabrecque.steamworks.net": "2025.165.0",
     "com.unity.test-framework": "1.8.0",
     "com.unity.inputsystem": "1.20.0",
     "com.unity.pipeline": "0.8.0-exp.1"
@@ -94,8 +93,8 @@ The package is in `unity/Packages/com.bonobo.p2pnet` in the repository. Tests ru
 ```
 
 - `testables` is required for the package's test assemblies to appear in the Test Runner.
-- `com.rlabrecque.steamworks.net` (Steamworks.NET) is required for the Steam adapter (`P2PNet.Steam`) to compile. Without it everything else still compiles and the tests that use the fake Steam still run; only the real Steam tests (`SteamworksLiveTests`) become Ignored. It is in the manifest of the repository's `unity/` project (needed to build the binary package).
-- Steamworks.NET creates `steam_appid.txt` (480) in the project root. The real Steam tests only run when the Steam client is running and logged in.
+- The Steam adapter (`P2PNet.Steam`) compiles only when Facepunch.Steamworks is in the project. Copy the `Unity` folder of a [Facepunch.Steamworks release](https://github.com/Facepunch/Facepunch.Steamworks/releases) into `Assets/Plugins/Facepunch`; `Editor/FacepunchDefine.cs` then adds `P2PNET_FACEPUNCH`. Without it everything else still compiles and the tests that use the fake Steam still run; only the real Steam tests (`SteamworksLiveTests`) become Ignored. In the repository's `unity/` project that folder is ignored by git.
+- For the real Steam tests, create `steam_appid.txt` containing `480` in the project root (Facepunch does not create it) and run the Steam client logged in.
 - `com.unity.pipeline` is needed for the Unity CLI to send commands to a running editor.
 - Also test **with domain/scene reload turned off in Enter Play Mode Options**. The package must support this setting (the problem of runtime fields being restored after a script recompile only showed up with it).
 - To use the sample in the test host, import Party Demo from the Package Manager. After editing `Samples~` you must import again for the change to appear.

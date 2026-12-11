@@ -39,6 +39,7 @@ namespace P2PNet.Tests
         private readonly Dictionary<ulong, Lobby> _lobbies = new Dictionary<ulong, Lobby>();
         private readonly Dictionary<ulong, FakeSteamPlatform> _users = new Dictionary<ulong, FakeSteamPlatform>();
         private readonly List<Timer> _timers = new List<Timer>();
+        private readonly HashSet<(ulong, ulong)> _friends = new HashSet<(ulong, ulong)>();
         private readonly Random _random = new Random(12345);
         private ulong _nextUser = 76561198000000001UL;
         private ulong _nextLobby = 109775240000000001UL;
@@ -78,6 +79,19 @@ namespace P2PNet.Tests
         public IReadOnlyList<ulong> MembersOf(ulong lobby) => _lobbies.TryGetValue(lobby, out var l) ? l.Members.ToArray() : Array.Empty<ulong>();
         public string DataOf(ulong lobby, string key) => _lobbies.TryGetValue(lobby, out var l) && l.Data.TryGetValue(key, out string v) ? v : string.Empty;
         public bool IsJoinable(ulong lobby) => _lobbies.TryGetValue(lobby, out var l) && l.Joinable;
+        public SteamLobbyType TypeOf(ulong lobby) => _lobbies.TryGetValue(lobby, out var l) ? l.Type : default;
+
+        public string MemberDataOf(ulong lobby, ulong member, string key) =>
+            _lobbies.TryGetValue(lobby, out var l) && l.MemberData.TryGetValue(member, out var data) && data.TryGetValue(key, out string v) ? v : string.Empty;
+
+        /// <summary>두 사용자를 Steam 친구로 만듭니다.</summary>
+        public void MakeFriends(FakeSteamPlatform a, FakeSteamPlatform b)
+        {
+            _friends.Add((a.LocalId, b.LocalId));
+            _friends.Add((b.LocalId, a.LocalId));
+        }
+
+        internal bool AreFriends(ulong a, ulong b) => _friends.Contains((a, b));
 
         /// <summary>
         /// 크래시나 전원 차단 흉내: 사용자가 알리지 않고 사라집니다. 로비에서는 Disconnected로 빠지고, 그 사용자에게 보낸 메시지는 버려집니다.
@@ -245,6 +259,24 @@ namespace P2PNet.Tests
                     user.RaiseDataChanged(lobbyId);
                 });
             }
+        }
+
+        /// <summary>친구 목록에 보이는 로비: 친구가 멤버인 Public/FriendsOnly 로비(실제 Steam의 친구 게임 정보와 같음).</summary>
+        internal List<ulong> FriendLobbies(ulong user)
+        {
+            var result = new List<ulong>();
+            foreach (var lobby in _lobbies.Values)
+            {
+                if (lobby.Type != SteamLobbyType.Public && lobby.Type != SteamLobbyType.FriendsOnly) continue;
+                foreach (ulong member in lobby.Members)
+                {
+                    if (!AreFriends(user, member)) continue;
+                    result.Add(lobby.Id);
+                    break;
+                }
+            }
+            result.Sort();
+            return result;
         }
 
         internal List<ulong> Search(SteamLobbyQuery query)
@@ -529,7 +561,29 @@ namespace P2PNet.Tests
             return true;
         }
 
+        public bool SetLobbyType(ulong lobbyId, SteamLobbyType type)
+        {
+            var lobby = _network.GetLobby(lobbyId);
+            if (lobby == null || lobby.Owner != LocalId) return false;
+            lobby.Type = type;
+            return true;
+        }
+
         public string GetMemberName(ulong member) => _network.Find(member)?.LocalName ?? string.Empty;
+
+        public bool IsFriend(ulong user) => _network.AreFriends(LocalId, user);
+
+        public void RequestFriendLobbies(Action<SteamLobbyResult, IReadOnlyList<ulong>> done)
+        {
+            var found = _network.FriendLobbies(LocalId);
+            var snapshots = new List<LobbyView>(found.Count);
+            foreach (ulong id in found) snapshots.Add(LobbyView.Copy(_network.GetLobby(id)));
+            Enqueue(() =>
+            {
+                for (int i = 0; i < found.Count; i++) _listed[found[i]] = snapshots[i];
+                done(SteamLobbyResult.Ok, found);
+            });
+        }
 
         public bool InviteToLobby(ulong lobby, ulong user)
         {

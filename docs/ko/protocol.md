@@ -40,7 +40,7 @@ varuint  Epoch        // 호스트 epoch. 마이그레이션마다 +1. 게임 �
 | 1-19 | 서버 → 클라이언트 | RoomState(1), MemberJoined(2), MemberLeft(3), RoomPropertiesChanged(4), ExpectPeer(5), ConnectToHost(6), PeerLinkState(7), HostMigration(8), ServerError(9) |
 | 20-39 | 클라이언트 → 서버 | SetRoomProperties(20), KickPlayer(21), LeaveRoom(22), LinkReport(23) |
 | 40 | 양방향 | RelayData(40) |
-| 60- | 호스트 ↔ 클라이언트 | Hello(60), SessionInfo(61), Snapshot(62), ClientInput(63), ClientObjectState(64), Rpc(65), SceneLoad(66), SceneReady(67), AuthorityRequest(68) |
+| 60- | 호스트 ↔ 클라이언트 | Hello(60), SessionInfo(61), Snapshot(62), ClientInput(63), ClientObjectState(64), Rpc(65), SceneLoad(66), SceneReady(67), AuthorityRequest(68); 확장 TextChat(70), Voice(71) |
 
 ## 3. 연결 데이터 (LiteNetLib connect request)
 
@@ -66,6 +66,7 @@ PlayerRef Player          // Peer: 연결하는 플레이어
 | 8 | ServerShutdown |
 | 9 | InvalidToken |
 | 10 | LeftRoom |
+| 11 | Rejected (Steam 모드 전용: 호스트가 참가를 거부함. 비밀번호가 틀렸거나 친구 전용·비공개 룸. 네트워크로 보내지 않고, 피어가 `p2p.deny`에서 자기 거부를 보면 스스로 닫음) |
 
 ## 4. 제어 메시지 본문 (LiteNetLib 채널 0, ReliableOrdered)
 
@@ -195,6 +196,31 @@ Core는 state bytes를 해석하지 않습니다. Unity `NetworkObject`는 자�
 ```
 Unity가 아닌 피어(Core 봇, 테스트)가 Unity 프리팹과 같은 오브젝트를 다루려면 이 레이아웃을 그대로 따라야 합니다(예: PlayMode 테스트의 `CoreBot.BotMover`).
 
+### 6.2 확장 메시지 (TextChat, Voice)
+
+`NetworkSession`이 아니라 선택 기능인 `TextChat`, `VoiceChat` 클래스(Core, `Runtime/Core/Chat`)가 보내고 받습니다. 같은 헤더와 epoch 확인을 쓰므로 이 기능을 쓰지 않는 피어는 그냥 무시합니다. Rpc와 마찬가지로 클라이언트는 호스트에게만 보내고, 호스트는 origin을 실제로 보낸 플레이어로 덮어쓰며, 클라이언트는 호스트가 보낸 것만 받습니다.
+
+TextChat(70) (C→H, H→C, ReliableOrdered):
+```
+PlayerRef origin       // C→H: 무시(호스트가 실제 보낸 플레이어를 씀), H→C: 보낸 플레이어
+PlayerRef target       // 0 = 전체, 그 외는 그 플레이어에게만 가는 귓속말
+string    text (≤256)  // 제어 문자는 공백으로 바꾸고 앞뒤 공백을 자름
+```
+- 호스트는 보낸 사람마다 토큰 버킷(`TextChatSettings.BurstMessages` 5, `MessagesPerSecond` 1)으로 속도를 제한하고 넘는 것은 버립니다. 귓속말은 대상에게만 갑니다(호스트가 전달하므로 호스트는 읽을 수 있습니다). 대상이 멤버가 아니면 버립니다.
+
+Voice(71) (C→H, H→C, Unreliable):
+```
+PlayerRef origin
+u8        codecId           // 1 = IMA ADPCM (ImaAdpcmCodec), 128-255 = 앱 정의 코덱
+varuint   sampleRate        // Hz
+u16       sequence          // 보낸 사람별, 65536에서 0으로 돌아감
+varuint   length (1..900)
+bytes     payload           // 인코딩한 프레임 하나
+```
+- 호스트는 보낸 사람마다 초당 `VoiceChatSettings.MaxFramesPerSecond`(60)개까지만 받고 나머지 멤버 모두에게 전달합니다.
+- 받는 쪽은 말하는 사람별 지터 버퍼(`VoiceStream`)에서 `sequence` 순서로 정리하고, 빠진 프레임은 `MaxConcealedFrames`(3)개까지 메우고, 이미 재생한 것보다 오래된 프레임은 버립니다.
+- IMA ADPCM 프레임: `i16 predictor(리틀 엔디언), u8 stepIndex(0..88), u8 0` 다음에 샘플당 4비트(앞 샘플이 하위 니블). 헤더에 디코더 상태가 있어 프레임마다 따로 디코딩됩니다. 16 kHz × 20 ms = 320샘플 = 164바이트.
+
 ## 7. REST API
 
 JSON(camelCase)을 씁니다. 인증이 필요한 엔드포인트에는 `Authorization: Bearer <accessToken>` 헤더를 붙입니다. 오류 응답 형식은 `{"error": "<code>", "message": "..."}`입니다.
@@ -254,7 +280,7 @@ JSON(camelCase)을 씁니다. 인증이 필요한 엔드포인트에는 `Authori
 
 ## 8. Steam 모드 로비 데이터
 
-Steam 모드(`NetworkConfig.Mode = Steam`)에서는 2~5장(연결 데이터, 제어 메시지, Relay)과 7장(REST)을 쓰지 않습니다. 룸 정보는 Steam 로비 데이터에 있고, 게임 메시지(6장)는 그대로 ISteamNetworkingMessages로 보냅니다. 코드는 `Runtime/Core/Steam/SteamLobbyData.cs`와 `SteamRoomState.cs`입니다.
+Steam 모드(`NetworkConfig.Mode = Steam`)에서는 2~5장(연결 데이터, 제어 메시지, Relay)과 7장(REST)을 쓰지 않습니다. 룸 정보는 Steam 로비 데이터에 있고, 게임 메시지(6장)는 그대로 Steam 릴레이 소켓으로 보냅니다(8.4). 코드는 `Runtime/Core/Steam/SteamLobbyData.cs`와 `SteamRoomState.cs`입니다.
 
 ### 8.1 로비 데이터 (소유자만 쓸 수 있음)
 
@@ -268,6 +294,9 @@ Steam 모드(`NetworkConfig.Mode = Steam`)에서는 2~5장(연결 데이터, 제
 | `p2p.vis` | 목록/빠른 참가 노출 `1`/`0` |
 | `p2p.state` | 룸 상태(8.2) |
 | `p2p.ban` | 강퇴된 SteamID64 목록. 10진수, 쉼표 구분, 최근 64개 |
+| `p2p.type` | Steam 로비 종류: `0` Private, `1` FriendsOnly, `2` Public, `3` Invisible. 없으면 Public |
+| `p2p.pw` | 비밀번호 솔트(소문자 hex 32자 = 16바이트). 비밀번호 룸에만 있습니다. 비밀번호 자체나 해시는 로비 데이터에 넣지 않습니다 |
+| `p2p.deny` | 호스트가 거부한 입장(8.5). `steamId:nonce:reason`, 쉼표 구분, 최근 32개, 최신이 마지막 |
 | `p2p.m.<키>` | 룸 메타데이터 항목 하나. 값은 그대로 |
 
 - 메타데이터 키 인코딩: UTF-8 바이트 중 소문자, 숫자, `_`, `-`는 그대로 쓰고 나머지는 `%hh`(소문자 hex)로 씁니다. 대문자도 이스케이프해서, Steam이 키의 대소문자를 구분하지 않아도 서로 다른 키가 겹치지 않습니다. 예: `Mode` → `p2p.m.%4dode`.
@@ -292,12 +321,27 @@ member = playerRef:steamId:linked:nonce
 | 키 | 값 |
 |---|---|
 | `p2p.j` | `<ProtocolInfo.Version>.<nonce>`. 입장할 때마다 새 nonce(hex 8자)를 씁니다 |
+| `p2p.jp` | 비밀번호 룸 전용: 이번 입장의 입장 증명(8.5). `p2p.j`보다 먼저 쓰고, 테이블에 들어가면 지웁니다 |
+| `p2p.f` | 친구 전용·비공개 룸 전용: 대기 중인 로비 멤버 가운데 이 멤버의 Steam 친구인 SteamID64(8.5). 10진수, 쉼표 구분, 최대 16개 |
 
 호스트는 이 값이 있고 버전이 같은 멤버만 표에 넣습니다.
 
 ### 8.4 게임 메시지 전송
 
-- ISteamNetworkingMessages 채널 `NetworkConfig.SteamChannel`(기본 17)을 씁니다. 페이로드는 6장의 게임 패킷 그대로입니다(Relay 헤더 없음).
-- reliable delivery(`ReliableOrdered`, `ReliableUnordered`, `ReliableSequenced`)는 Steam reliable로, 나머지는 unreliable로 보냅니다. 받는 쪽은 `ReliableOrdered` 또는 `Unreliable`로 봅니다.
-- 받는 쪽은 길이가 0이거나 `MaxGamePacketBytes + 16`을 넘는 메시지, 표에 없는 발신자, (클라이언트에서) 현재 호스트가 아닌 발신자의 메시지를 버립니다.
+- 게임 데이터는 Steam Datagram Relay 소켓(Facepunch.Steamworks를 통한 `ISteamNetworkingSockets` 릴레이 소켓)으로 보냅니다. 피어마다 가상 포트 `NetworkConfig.SteamChannel`(기본 17)에서 받고, 처음 보낼 때 `ConnectRelay(steamId, SteamChannel)`로 상대에게 연결합니다. 양쪽이 동시에 연결하면 SteamID가 작은 쪽이 자기가 건 연결을 남기고 들어온 연결을 닫습니다.
+- Steam 메시지는 모두 `u8 flags`(비트 0 = 신뢰성 전송, 나머지 비트 0) 뒤에 6장의 게임 패킷을 그대로 싣습니다(Relay 헤더 없음).
+- 신뢰성 전송(`ReliableOrdered`, `ReliableUnordered`, `ReliableSequenced`)은 Steam reliable로, 나머지는 unreliable로 보냅니다. 받는 쪽에는 `ReliableOrdered` 또는 `Unreliable`로 보입니다. 연결이 맺어지기 전에 보낸 신뢰성 메시지는 큐에 넣고(최대 256개), 비신뢰성 메시지는 버립니다.
+- 받는 쪽은 길이 0이거나 `MaxGamePacketBytes + 16`을 넘는 메시지, 테이블에 없는 보낸 사람의 메시지, (클라이언트에서) 현재 호스트가 아닌 보낸 사람의 메시지를 버립니다. 15초 안에 받아들이지 않은 들어온 연결은 닫습니다.
+- 이 형식은 0.2.x의 Steamworks.NET 어댑터(ISteamNetworkingMessages)와 호환되지 않습니다. 한 룸의 플레이어는 모두 같은 버전의 빌드를 써야 합니다.
 
+### 8.5 입장 확인 (비밀번호, 친구 전용, 비공개)
+
+Steam 로비 자체는 로비 ID를 아는 사람이면 누구나 들어올 수 있습니다(친구 전용·비공개 로비는 검색에서만 빠짐). 그래서 호스트가 새 멤버를 `p2p.state`에 넣기 전에 확인합니다. 테이블에 없는 피어는 게임 메시지를 받지 못하므로 이 확인이 유일한 관문입니다. 코드는 `SteamRoomConnection.Admission.cs`입니다.
+
+- 비밀번호 키: `key = PBKDF2-HMAC-SHA256(UTF-8 비밀번호, p2p.pw의 솔트, 20000회, 32바이트)`. 룸을 만든 사람과 맞는 비밀번호로 들어온 사람은 모두 키를 갖고 있어서, 호스트가 바뀐 뒤에도 새 호스트가 계속 확인합니다.
+- 입장 증명(`p2p.jp`): `HMAC-SHA256(key, "p2pnet-join\n" + lobbyId + "\n" + memberSteamId + "\n" + nonce)`의 앞 16바이트를 소문자 hex 32자로. `nonce`는 이번 입장의 `p2p.j`에 있는 값이라 예전 증명을 다시 쓸 수 없습니다. 예시 값은 `SteamAdmissionTests`에 고정돼 있습니다.
+- 친구 전용(`p2p.type = 1`)·비공개(`0`) 룸: 새 멤버가 호스트의 Steam 친구이거나, 현재 멤버 누군가가 `p2p.f`에 그 사람을 올렸으면(멤버의 친구) 들여보냅니다. Steam 규칙과 같습니다. 친구 전용 로비는 멤버의 친구가 보고 들어올 수 있고, 비공개 로비는 초대로 들어오는데 초대도 멤버가 보냅니다.
+- 증명이나 친구 확인이 없으면 호스트는 `SteamSettings.AdmissionWaitSeconds`(기본 5초) 동안 기다린 뒤 거부합니다. 틀린 증명은 바로 거부하고 실패로 셉니다. 계정과 상관없이 연속 `MaxPasswordFailures`(5)번 실패하면 룸이 `PasswordLockoutSeconds`(10초) 동안 잠기고, 잠길 때마다 두 배로 늘어 `PasswordLockoutMaxSeconds`(300초)까지 갑니다. 서버의 `Rooms:*` 잠금과 같습니다.
+- 거부: 호스트가 `p2p.deny`에 `steamId:nonce:reason`을 덧붙입니다. `reason`은 `w`(비밀번호가 틀리거나 없음), `l`(잠김), `f`(친구 아님, 친구 전용 룸), `i`(초대받지 않음, 비공개 룸)입니다. 참가하던 피어는 자기 `steamId:nonce`를 보면 로비에서 나오고 `wrong_password`(403), `rate_limited`(429), `friends_only`(403), `invite_only`(403)로 실패합니다. 직접 연결이 거부된 피어는 `DisconnectCode.Rejected`로 닫힙니다.
+- 예: `76561198000000002:0a1b2c3d:w,76561198000000003:ffffffff:f`.
+- 로비 멤버는 누구나 `p2p.pw`와 다른 멤버의 `p2p.jp`를 읽을 수 있어서, 약한 비밀번호는 증명으로부터 오프라인으로 맞혀 볼 수 있습니다. PBKDF2가 한 번 시도를 느리게 만들지만, 중요하면 흔한 단어가 아닌 비밀번호를 쓰세요.

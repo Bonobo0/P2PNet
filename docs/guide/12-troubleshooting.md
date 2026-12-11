@@ -32,9 +32,12 @@ Causes and fixes organized by symptom. Turning on logs first with the [debugging
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `steam_unavailable`, message contains "needs a Steam platform" | The Steamworks.NET package is missing or the adapter (`P2PNet.Steam`) is not loaded | Add `com.rlabrecque.steamworks.net` to the manifest. With the binary package, check that `STEAMWORKS_NET` is in Scripting Define Symbols (Standalone) |
-| `steam_unavailable`, "Steam is not running" / `Steam could not be initialized` in the console | The Steam client is not running, not logged in, or `steam_appid.txt` is missing | Start Steam and log in. Put `steam_appid.txt` in the project root (next to the executable for a build) and restart the editor |
+| `steam_unavailable`, message contains "needs a Steam platform" | The Facepunch.Steamworks DLLs are missing or the adapter (`P2PNet.Steam`) is not compiled | Copy the Facepunch.Steamworks `Unity` folder into `Assets/Plugins`. Check that `P2PNET_FACEPUNCH` is in Scripting Define Symbols (Standalone) and that the console shows no compile errors in `P2PNet.Steam` |
+| `steam_unavailable`, "Steam is not running" / `Steam could not be initialized` in the console | The Steam client is not running, not logged in, or there is no App ID | Start Steam and log in. Set `NetworkConfig.SteamAppId`, or put `steam_appid.txt` in the project root (next to the executable for a build) |
 | Joining by code gives `room_not_found` | The lobby type is `FriendsOnly`/`Private`, the `AppKey` differs, the protocol version differs, the room is closed/full | Joining by code only works for `Public`/`Invisible` lobbies. Match the `AppKey` and P2PNet version of both builds |
+| Joining fails with `wrong_password` from an invite or the friends list | The room has a password and the join had none (`SteamAutoJoinInvites` joins without one) | Turn off `SteamAutoJoinInvites` and call `JoinSteamLobbyAsync(lobbyId, password)` from `SteamJoinRequested` |
+| `friends_only` / `invite_only` | The room is `FriendsOnly`/`Private` and you are not a Steam friend of the host or a member | Become friends with someone in the room, or ask the host to change the type with `SetSteamLobbyType` |
+| Steam mode players on 0.2.x and 0.3 cannot play together | The game data format changed with the Facepunch.Steamworks adapter | Use builds of the same P2PNet version |
 | Two instances on the same PC cannot join each other | Same Steam account | Test with two accounts and two PCs |
 | The invite dialog does not appear | The editor, or the overlay is disabled | Check in a build. Enable the in-game overlay in Steam settings |
 | Accepting an invite does not join | No `NetworkManager` with `Mode = Steam` in the scene, or `SteamAutoJoinInvites` is off | Keep a `NetworkManager` in the lobby scene too. If it is off, call `JoinSteamLobbyAsync` from `SteamJoinRequested` |

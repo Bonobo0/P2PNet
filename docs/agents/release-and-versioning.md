@@ -22,8 +22,8 @@ canonical_human_docs: [docs/dev/06-release.md]
 
 | Target | Location | Current | Rule |
 |---|---|---|---|
-| Unity package | `PKG/package.json` `version` | 0.2.0 | bump by public API changes |
-| dotnet assemblies | `Directory.Build.props` `Version` | 0.2.0 | keep equal to package version |
+| Unity package | `PKG/package.json` `version` | 0.3.0 | bump by public API changes |
+| dotnet assemblies | `Directory.Build.props` `Version` | 0.3.0 | keep equal to package version |
 | Protocol | `PKG/Runtime/Protocol/ProtocolInfo.cs` `Version` | 1 | stays 1 until first release; then bump per incompatible wire change |
 | Server image | tag at build time | — | include protocol version in the tag for operability |
 
@@ -87,6 +87,7 @@ docker build -t p2pnet-server:<version> .
 ## Not yet verified (state in release notes)
 
 - Steam invite overlay (did not appear with the test App ID; invites themselves work).
+- 0.3: the Facepunch.Steamworks adapter on real Steam (the real-Steam checks were done with the 0.2.x Steamworks.NET adapter), Steam room passwords and friends-only/private admission on real Steam, microphone capture and audible playback of voice chat, the Unity tests of the chat components.
 - WebGL is unsupported (browsers cannot open UDP sockets). Mobile (iOS/Android) is not planned.
 
 Verified in a real game project: hole punching on real NATs, instance slots, Docker image build, operation behind a real reverse proxy, loading real Build Settings scenes, server and Steam modes on Windows/macOS/Linux player builds and IL2CPP. Remaining work is tracked in the root `README.md` ("Remaining work").

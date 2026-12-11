@@ -58,6 +58,8 @@ public sealed class SteamWorld : IDisposable
         ReconcileIntervalSeconds = 0.05,
         HandoverWaitSeconds = 0.3,
         HostTimeoutSeconds = 1.5,
+        AdmissionWaitSeconds = 0.3,
+        PasswordLockoutSeconds = 0.5,
     };
 
     public LinkSettings? Links { get; set; }
@@ -65,7 +67,7 @@ public sealed class SteamWorld : IDisposable
     public SteamPeer AddPeer(string name, string appKey = AppKey)
     {
         var platform = Network.CreateUser(name);
-        var peer = new SteamPeer(name, platform, new SteamLobbyClient(platform, appKey));
+        var peer = new SteamPeer(name, platform, new SteamLobbyClient(platform, appKey) { AdmissionTimeout = TimeSpan.FromSeconds(5) });
         Peers.Add(peer);
         return peer;
     }

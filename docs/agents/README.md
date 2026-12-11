@@ -61,7 +61,8 @@ The canonical human-facing documents are English and live in `docs/architecture.
 | [rpc.md](rpc.md) | agents.client.rpc | RPC declaration, routing through host, permission checks, buffering, IDs |
 | [scene-management.md](scene-management.md) | agents.client.scenes | Network scene loading (Core + Unity), scene objects, persistence |
 | [host-migration.md](host-migration.md) | agents.client.migration | Host loss detection, new host selection, promotion, rejoin (server + Core + Unity) |
-| [steam-mode.md](steam-mode.md) | agents.client.steam | Steam operating mode: Steam Lobby rooms, Steam Datagram Relay links, `IRoomConnection`, `ISteamPlatform`, host succession, invites, Steamworks.NET adapter, applying it to a game project |
+| [steam-mode.md](steam-mode.md) | agents.client.steam | Steam operating mode: Steam Lobby rooms, Steam Datagram Relay links, `IRoomConnection`, `ISteamPlatform`, host succession, invites, passwords and friends-only/private admission, Facepunch.Steamworks adapter, applying it to a game project |
+| [chat.md](chat.md) | agents.client.chat | Text and voice chat: `TextChat`/`VoiceChat` extension messages (70, 71) relayed by the host, rate limits, IMA ADPCM voice, jitter buffer, `NetworkTextChat`/`NetworkVoiceChat` |
 
 ### Unity layer (`PKG/Runtime/Unity`)
 
@@ -96,6 +97,7 @@ The canonical human-facing documents are English and live in `docs/architecture.
 | Joining a room fails or times out | troubleshooting.md | connectivity-links-nat-relay.md, lobby-and-room-api.md |
 | Host leaves, game breaks | host-migration.md | unity-network-manager.md |
 | Run without the server on Steam / Steam lobby, invite or SDR issue | steam-mode.md | lobby-and-room-api.md, host-migration.md |
+| Add or debug text/voice chat | chat.md | protocol-messages.md, testing.md |
 | Write a headless bot | session-tick-and-time-sync.md (Core-only usage) | repository-and-build.md, debugging-and-cli.md |
 | Deploy the server | server-configuration-and-operations.md | server-auth.md |
 | Run Unity tests | testing.md | repository-and-build.md |
@@ -104,6 +106,6 @@ The canonical human-facing documents are English and live in `docs/architecture.
 
 Behavior described here was verified by automated tests and on: macOS, Unity 6000.6.0f1 editor, Mono-backend macOS player builds, .NET SDK 10, server and clients on the same machine (loopback).
 
-Server mode and Steam mode were also verified in a real game project on Windows, macOS and Linux player builds and IL2CPP builds. Steam mode was verified with the in-memory fake Steam and, on real Steam, with a four-player game session including host migration and invites; the invite overlay is not verified (it did not appear with the test App ID, see steam-mode.md). Hole punching on real NATs (direct connection) and the instance slot were verified in the same project.
+Server mode and Steam mode were also verified in a real game project on Windows, macOS and Linux player builds and IL2CPP builds. Steam mode was verified with the in-memory fake Steam and, on real Steam, with a four-player game session including host migration and invites; the invite overlay is not verified (it did not appear with the test App ID, see steam-mode.md). Those real-Steam checks used the 0.2.x Steamworks.NET adapter; the 0.3 Facepunch.Steamworks adapter, Steam room passwords and friends-only/private admission are verified only with the fake Steam. Text and voice chat are verified by dotnet tests; microphone capture and playback in Unity are not verified. Hole punching on real NATs (direct connection) and the instance slot were verified in the same project.
 
 Mobile (iOS/Android) is not planned. `docker build`, operation behind a real reverse proxy and loading real Build Settings scenes were verified in the same project. Not verified: the Steam invite overlay.

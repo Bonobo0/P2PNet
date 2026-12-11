@@ -10,7 +10,7 @@ namespace P2PNet.Tests
 {
     /// <summary>
     /// Steam 운영 모드: Unity NetworkManager 여러 개를 한 프로세스에서 가짜 Steam(<see cref="FakeSteamNetwork"/>)으로 연결합니다.
-    /// P2PNet 서버도 실제 Steam도 필요 없습니다. 실제 Steam(Steamworks.NET)과의 연결은 SteamworksLiveTests가 확인합니다.
+    /// P2PNet 서버도 실제 Steam도 필요 없습니다. 실제 Steam(Facepunch.Steamworks)과의 연결은 SteamworksLiveTests가 확인합니다.
     /// </summary>
     public class SteamModePlayModeTests
     {

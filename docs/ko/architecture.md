@@ -535,7 +535,9 @@ public partial class Player : NetworkBehaviour
 | NetworkTransform, NetworkRigidbody | 완료 |
 | NetworkAnimator, NetworkParticleSystem | 완료 (PlayMode 단위 테스트 + Unity 호스트/클라이언트 3피어 네트워크 테스트) |
 | 씬 전환 (SceneLoad/SceneReady, 씬 오브젝트, 늦은 참가) | 완료 (자동 테스트는 런타임 씬 로더로 검증, 실제 Build Settings 씬 로드는 실제 게임 프로젝트에서 확인) |
-| Steam 모드 (Steam 로비, Steam Datagram Relay, 호스트 승계, 초대) | 완료. 자동 테스트는 인메모리 가짜 Steam으로 합니다. 실제 Steam은 macOS 에디터에서 계정 하나로 초기화, 로비 생성, 룸 정보 게시, 속성 변경, 검색, 호스트 세션, 이탈까지 확인했습니다. 여러 계정 사이의 참가, SDR 송수신, 실제 호스트 교체는 실제 게임 프로젝트의 4인 플레이로 확인했습니다. Windows, macOS, Linux 플레이어 빌드와 IL2CPP 빌드에서 동작했고 초대도 동작했습니다. 초대 오버레이(테스트용 App ID에서는 뜨지 않음)는 미확인 |
+| 텍스트·음성 채팅 (TextChat, VoiceChat, Unity 컴포넌트) | 완료 (인프로세스 룸 위의 dotnet 테스트, 가짜 Steam PlayMode 테스트. 마이크 입력과 스피커 재생은 실제 에디터에서 돌려 보지 않음) |
+| Steam 룸 비밀번호, 친구 전용·비공개 룸 | 완료 (가짜 Steam 테스트. 실제 Steam 계정으로는 아직 확인하지 않음) |
+| Steam 모드 (Steam 로비, Steam Datagram Relay, 호스트 승계, 초대) | 완료. 0.3부터 어댑터는 Facepunch.Steamworks이고, 아래 실제 Steam 확인은 이전 Steamworks.NET 어댑터로 한 것입니다. 자동 테스트는 인메모리 가짜 Steam으로 합니다. 실제 Steam은 macOS 에디터에서 계정 하나로 초기화, 로비 생성, 룸 정보 게시, 속성 변경, 검색, 호스트 세션, 이탈까지 확인했습니다. 여러 계정 사이의 참가, SDR 송수신, 실제 호스트 교체는 실제 게임 프로젝트의 4인 플레이로 확인했습니다. Windows, macOS, Linux 플레이어 빌드와 IL2CPP 빌드에서 동작했고 초대도 동작했습니다. 초대 오버레이(테스트용 App ID에서는 뜨지 않음)는 미확인 |
 | Docker 패키징 (Dockerfile, compose, .env.example) | 완료. 같은 빌드 컨텍스트로 restore/publish와 Production 기동(서명 키 필수, REST, UDP Relay, 마이그레이션)은 확인했습니다. `docker build`와 컨테이너 실행은 실제 게임 프로젝트의 배포에서 확인했습니다(저장소 개발 환경에는 Docker가 없음). |
 
 ## 9. Steam 모드
@@ -547,7 +549,8 @@ public partial class Player : NetworkBehaviour
 | 인증 | Steam 계정(SteamID64). Steam이 발신자를 보증합니다 |
 | 룸 생성/목록/코드 참가/빠른 참가 | Steam 로비와 로비 데이터 검색 (`SteamLobbyClient`) |
 | 멤버십, `PlayerRef` 할당, 호스트와 epoch 결정 | 호스트(로비 소유자)가 로비 데이터에 게시하는 룸 상태 (`SteamRoomConnection`) |
-| NAT 통과, Relay | Steam Datagram Relay (ISteamNetworkingMessages) |
+| NAT 통과, Relay | Steam Datagram Relay (ISteamNetworkingSockets의 릴레이 소켓) |
+| 룸 비밀번호 | 호스트가 멤버 데이터의 참가 증명을 확인(9.6) |
 | 호스트 이탈 감지와 새 호스트 선정 | Steam 로비 소유권 이전 |
 
 ### 9.1 구성
@@ -562,8 +565,8 @@ flowchart TB
     SLC["SteamLobbyClient"]
     ISP["ISteamPlatform"]
   end
-  subgraph Steam["P2PNet.Steam (Steamworks.NET이 있을 때만 컴파일)"]
-    SWP["SteamworksPlatform"]
+  subgraph Steam["P2PNet.Steam (Facepunch.Steamworks가 있을 때만 컴파일)"]
+    SWP["FacepunchSteamPlatform"]
   end
   Session --> IRC
   RC -.구현.-> IRC
@@ -574,7 +577,7 @@ flowchart TB
 ```
 
 - **`ISteamPlatform`** (`Runtime/Core/Steam`): P2PNet이 쓰는 Steam 기능(계정, 로비, P2P 메시지)의 인터페이스입니다. Core는 Steamworks를 참조하지 않아서 Steam 모드 로직 전체를 `dotnet test`로 검증합니다. 콜백과 이벤트는 `Poll()` 안에서만 발생합니다.
-- **`SteamworksPlatform`** (`Runtime/Steam`, asmdef `P2PNet.Steam`): Steamworks.NET 구현입니다. asmdef의 `versionDefines`로 `com.rlabrecque.steamworks.net` 패키지가 있을 때만 컴파일되고, 로드되면 `NetworkManager.SteamPlatformFactory`에 자신을 등록합니다. 게임이 이미 Steam을 초기화했으면 그대로 쓰고 종료할 때 내리지 않습니다.
+- **`FacepunchSteamPlatform`** (`Runtime/Steam`, asmdef `P2PNet.Steam`): Facepunch.Steamworks 구현입니다. asmdef의 `defineConstraints`가 `P2PNET_FACEPUNCH`를 요구하고, 에디터 스크립트 `Editor/FacepunchDefine.cs`가 프로젝트에 `Facepunch.Steamworks.*` DLL이 있으면 Standalone 대상에 이 심볼을 넣고 없으면 뺍니다. 로드되면 `NetworkManager.SteamPlatformFactory`에 자신을 등록합니다. 게임이 이미 Steam을 초기화했으면(`SteamClient.Init`) 그대로 쓰고 종료할 때 내리지 않고, 아니면 `FacepunchSteamPlatform.AppId`, `NetworkConfig.SteamAppId`, `steam_appid.txt` 순서로 찾은 앱 ID로 초기화합니다. Facepunch의 이벤트와 비동기 결과는 큐에 모았다가 `Poll()` 안에서 넘깁니다. Facepunch는 플랫폼마다 어셈블리 이름이 달라서(Win64, Win32, Posix) 바이너리 패키지는 이 폴더를 소스로 넣습니다.
 - **`SteamLobbyClient`**: `LobbyClient`에 해당합니다. 결과는 `SteamRoomTicket`(로비 ID와 입장 nonce)이고, 오류는 서버 모드와 같은 `LobbyException` 코드로 냅니다.
 - **`SteamRoomConnection`**: `RoomConnection`에 해당합니다. 제어면(`IRoomControl`)과 게임 링크(`IPeerLinks`)를 모두 구현합니다.
 - Unity: `NetworkManager.Steam.cs`. 룸 API는 모드에 따라 `LobbyClient` 또는 `SteamLobbyClient`로 갈라지고, 그 뒤(`ConnectAsync`, 세션 수명, 콜백)는 공통입니다.
@@ -601,7 +604,7 @@ Steam API는 메인 스레드에서만 부릅니다. `SteamLobbyClient`의 요�
 
 ### 9.4 게임 링크
 
-- ISteamNetworkingMessages는 처음 메시지를 보낼 때 세션을 맺으므로 협상 단계가 없습니다. 클라이언트는 참가가 확정되면 호스트 링크를, 호스트는 멤버를 받을 때 그 멤버의 링크를 만듭니다. 세션은 항상 클라이언트의 `Hello`로 시작됩니다.
+- 피어마다 가상 포트 `SteamChannel`의 릴레이 소켓에서 받습니다. 상대에게 처음 보낼 때 릴레이 연결을 열므로(`ConnectRelay`) 세션에는 협상 단계가 없고, 연결 전에 보낸 신뢰성 메시지는 큐에 넣습니다. 양쪽이 동시에 연결하면 SteamID가 작은 쪽이 연 연결을 남깁니다. 메시지마다 1바이트 플래그를 붙입니다(protocol.md 8.4). 클라이언트는 참가가 확정되면 호스트 링크를, 호스트는 멤버를 받을 때 그 멤버의 링크를 만듭니다. 세션은 항상 클라이언트의 `Hello`로 시작됩니다.
 - 세션 요청은 호스트면 표에 있는 멤버, 클라이언트면 현재 호스트의 것만 받아들입니다. 받은 메시지도 같은 기준으로 거릅니다. 발신자는 Steam이 SteamID로 보증합니다.
 - 메시지 크기는 `MaxGamePacketBytes + 16` 이하만 받습니다. `Delivery`는 reliable(ReliableOrdered로 전달)과 unreliable 두 가지로 매핑합니다.
 - `LinkType.Steam`은 로컬 표시용입니다. 서버 제어 메시지에는 실리지 않습니다(서버는 `Relay`보다 큰 값을 거부).
@@ -622,11 +625,41 @@ Steam API는 메인 스레드에서만 부릅니다. `SteamLobbyClient`의 요�
 - 강퇴: 호스트가 강퇴 목록(로비 데이터, 최근 64명)에 올리고 표에서 뺍니다. 강퇴된 클라이언트는 `Closed(Kicked)`로 끝나고 스스로 Steam 로비를 떠납니다. 로비 클라이언트는 참가 전에 강퇴 목록을 확인하고(`banned`), 호스트도 목록에 있는 계정을 받지 않습니다.
 - Steam 로비에는 멤버를 강제로 내보내는 API가 없습니다. 변조한 클라이언트는 로비 자리를 차지할 수 있지만 `PlayerRef`를 받지 못하고 호스트가 세션을 받아들이지 않습니다.
 - 룸 속성(`isOpen`, `isVisible`, 메타데이터)은 로비 데이터에 있습니다. `isOpen`은 `SetLobbyJoinable`에도 반영합니다. 호스트가 아닌 피어는 로비 데이터가 바뀌면 다시 읽어 `PropertiesChanged`를 냅니다.
-- 룸 비밀번호는 지원하지 않습니다. 로비 데이터는 모든 멤버와 검색하는 사람이 읽을 수 있어서 비밀번호 검증을 맡길 곳이 없습니다.
+- 룸 비밀번호, 친구 전용·비공개 룸: 호스트가 관문입니다(protocol.md 8.5). 비밀번호 룸은 로비 데이터에 솔트만 둡니다. 참가하는 피어는 비밀번호에서 PBKDF2로 키를 만들고, 로비·자기 SteamID·이번 입장 nonce에 묶인 HMAC 증명을 멤버 데이터에 씁니다. 호스트는 가진 키로 확인하고, 비밀번호로 들어온 멤버는 모두 키를 갖고 있어서 호스트가 바뀌어도 확인이 이어집니다. 비밀번호가 계속 틀리면 서버와 같은 방식(두 배씩 늘어나는 잠금)으로 룸이 잠깁니다. 친구 전용·비공개 룸에서는 호스트가 자기 Steam 친구와, 현재 멤버가 친구로 올린 사람을 들여보냅니다. 거부는 `p2p.deny` 로비 데이터에 남기고, 참가하던 피어는 자기 항목을 보면 로비에서 나와 `wrong_password`, `rate_limited`, `friends_only`, `invite_only`로 실패합니다. `SetLobbyType`으로 플레이 중에 종류를 바꿀 수 있고, 이미 들어온 멤버는 그대로 둡니다.
+- 친구의 룸: `ListFriendRoomsAsync`는 이 게임을 하고 있는 친구에 대해 Steam이 알려 주는 로비를 읽습니다(친구 전용 로비와 목록에 숨긴 공개 룸 포함, 비공개 룸 제외).
 
 ### 9.7 검증
 
 - dotnet(`P2PNet.Core.Tests/Steam`, 인메모리 `FakeSteamNetwork`): 로비 데이터 인코딩, 로비 클라이언트(생성, 코드/ID 참가, 목록, 빠른 참가, 오류, 취소, 시간 제한, 스레드), 룸 연결(멤버십, 링크, 이탈/크래시, 재참가, 강퇴, 속성, 승계, 변조된 상태), 세션(복제, 예측, 정상 이탈/크래시 마이그레이션, 강퇴, 늦은 참가, 네트워크 조건).
 - Unity PlayMode(`SteamModePlayModeTests`, 가짜 Steam): `NetworkManager` 두세 개로 생성/코드 참가/아바타 복제, 호스트 이탈 뒤 승계, 초대 수락 자동 참가, 목록에서 참가, 강퇴, Steam 미실행과 취소.
-- 실제 Steam(`SteamworksLiveTests`): Steamworks.NET 패키지와 Steam 클라이언트가 있을 때만 돌고, 없으면 Ignore입니다. 계정 하나로 할 수 있는 것만 봅니다.
+- 입장 확인(`SteamAdmissionTests`): 비밀번호 증명(고정 값), 틀린 비밀번호와 잠금, 보증을 포함한 친구 전용·비공개 룸, 참가하는 쪽의 거부 처리, `SetLobbyType`, 호스트 승계 뒤 확인, 친구의 룸.
+- 실제 Steam(`SteamworksLiveTests`): Facepunch.Steamworks 어댑터가 컴파일되고 Steam 클라이언트가 켜져 있을 때만 돌고, 아니면 Ignore입니다. 계정 하나로 할 수 있는 것만 봅니다. Facepunch 어댑터는 Facepunch.Steamworks에 대해 타입 검사까지 했고 실제 Steam에서는 아직 돌려 보지 않았습니다.
 
+## 10. 텍스트·음성 채팅
+
+`TextChat`과 `VoiceChat`(`Runtime/Core/Chat`)은 `NetworkSession` 없이 어떤 `IRoomConnection`(서버 모드, Steam 모드) 위에서도 동작하는 선택 확장입니다. 자기 메시지 타입(TextChat 70, Voice 71, protocol.md 6.2)을 `Connection.Links`로 직접 주고받습니다. `NetworkSession`은 epoch 확인 뒤 이 타입을 무시하므로 채팅은 세션 전, 중, 후에 다 동작하고 쓰지 않는 피어에는 영향이 없습니다. Unity에서는 `NetworkTextChat`과 `NetworkVoiceChat`(`Runtime/Unity/Chat`)이 감싸고, `Update`에서 `NetworkManager.Instance.Connection`에 붙습니다.
+
+### 10.1 라우팅
+
+- Rpc처럼 스타 구조입니다. 클라이언트는 호스트에게만 보냅니다. 호스트는 origin을 실제로 보낸 플레이어로 바꿔 자기에게 전달하고 나머지 멤버에게 보냅니다(귓속말은 대상에게만). 클라이언트는 현재 `Control.Epoch`이고 `Room.Host`가 보낸 패킷만 받습니다.
+- 제한은 호스트가 걸어서 변조한 클라이언트가 다른 사람을 도배할 수 없습니다. 텍스트는 보낸 사람별 토큰 버킷(`TextChatSettings`), 음성은 보낸 사람별 초당 프레임 상한(`VoiceChatSettings.MaxFramesPerSecond`)입니다. 텍스트는 양쪽에서 정리합니다(`TextChat.Sanitize`).
+- 플레이어별 상태(속도 버킷, 음성 스트림)는 `MemberLeft`에서 지웁니다. `HostMigrated`에서는 경로가 바뀌어 시퀀스가 새로 시작하므로 음성 스트림을 초기화합니다.
+- 음소거는 로컬입니다. 음소거한 플레이어의 메시지는 받을 때 버리고, 컴포넌트는 룸이 바뀌어도 음소거를 유지합니다.
+
+### 10.2 음성 파이프라인
+
+```
+마이크(AudioClip 링) → 다운믹스 → VoiceResampler → 프레임(FrameSamples) → [음성 감지 / 푸시 투 토크]
+  → IVoiceEncoder → Voice(71) → 호스트 → 멤버
+  → 말하는 사람별: IVoiceDecoder → VoiceStream(지터 버퍼 + 리샘플러) → VoiceAudioOutput.OnAudioFilterRead
+```
+
+- 코덱: 1바이트 id를 가진 `IVoiceCodec`입니다. 기본 `ImaAdpcmCodec`(id 1)은 IMA ADPCM으로 샘플당 4비트, 16 kHz × 20 ms 프레임이 164바이트(약 66 kbit/s)입니다. 네이티브 코드가 없고, 프레임마다 따로 디코딩되므로 잃어버린 프레임이 뒤 프레임을 망치지 않습니다. 앱은 128 이상의 id로 자기 코덱(예: Opus)을 `RegisterCodec`으로 등록할 수 있습니다.
+- `VoiceStream`(말하는 사람마다 하나, 스레드 안전): 프레임을 `sequence` 자리에 넣습니다. `JitterFrames`(3)개가 쌓이면 재생을 시작하고, 모자라면 멈추고 다시 쌓습니다. `MaxConcealedFrames`까지의 빈틈은 `DecodeMissing`(마지막 샘플에서 줄어드는 소리)으로 채우고, 이미 재생한 것보다 오래된 프레임은 버리고, 넘치면 가장 오래된 프레임을 버립니다. 읽는 쪽이 출력 샘플레이트로 리샘플합니다.
+- 재생: 말하는 사람마다 `SpeakerTemplate` 설정을 복사한 자식 `AudioSource`를 두고(3D 사운드와 믹서 그룹이 그대로 됨) 1로 채운 클립을 반복 재생합니다. `VoiceAudioOutput.OnAudioFilterRead`가 오디오 스레드에서 스트림 샘플을 곱합니다.
+- 입력: WebGL에는 `Microphone`이 없습니다. 컴포넌트가 로그를 한 번 남기고 듣기만 합니다.
+
+### 10.3 검증
+
+- dotnet(`P2PNet.Core.Tests/Chat`, 인프로세스 룸): 텍스트 전달, 귓속말 경로, origin 덮어쓰기, 속도 제한, 정리, 음소거, 멤버 이탈. 코덱 품질(SNR), 독립 프레임, 잘못된 입력, 스트림 순서/부족/늦은 프레임/재시작/넘침, 리샘플러, 음성 전달과 제한.
+- Unity: EditMode 컴포넌트 설정(`ChatComponentTests`), 가짜 Steam 위의 `NetworkManager` 두 개 사이 텍스트와 음성(`ChatPlayModeTests`). Unity 어셈블리로 컴파일까지 확인했고 이번 변경에서 실행하지는 못했습니다. 마이크 입력과 실제 소리 재생은 에디터에서 직접 확인해야 합니다.

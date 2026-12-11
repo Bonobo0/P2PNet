@@ -75,7 +75,7 @@ namespace P2PNet
 
     /// <summary>
     /// Steam 모드가 쓰는 Steam 기능(계정, 로비, Steam Datagram Relay 메시지)의 추상화.
-    /// Core는 Steamworks를 참조하지 않습니다. Unity에서는 P2PNet.Steam 어셈블리(Steamworks.NET)가 구현하고,
+    /// Core는 Steamworks를 참조하지 않습니다. Unity에서는 P2PNet.Steam 어셈블리(Facepunch.Steamworks)가 구현하고,
     /// 테스트는 인메모리 구현을 씁니다.
     ///
     /// 규칙:
@@ -143,8 +143,20 @@ namespace P2PNet
         /// <summary>소유자만: 참가를 받을지 정합니다.</summary>
         bool SetLobbyJoinable(ulong lobby, bool joinable);
 
+        /// <summary>소유자만: 로비 종류를 바꿉니다.</summary>
+        bool SetLobbyType(ulong lobby, SteamLobbyType type);
+
         /// <summary>사용자의 Steam 닉네임. 아직 모르면 빈 문자열.</summary>
         string GetMemberName(ulong member);
+
+        /// <summary>사용자가 로컬 사용자의 Steam 친구인지.</summary>
+        bool IsFriend(ulong user);
+
+        /// <summary>
+        /// Steam 친구가 들어가 있는 로비(친구 목록에 보이는 Public, FriendsOnly 로비)를 찾습니다.
+        /// 콜백 시점에 찾은 로비의 데이터와 멤버 수를 읽을 수 있어야 합니다(<see cref="RequestLobbyList"/>와 같음).
+        /// </summary>
+        void RequestFriendLobbies(Action<SteamLobbyResult, IReadOnlyList<ulong>> done);
 
         /// <summary>친구를 로비에 초대합니다.</summary>
         bool InviteToLobby(ulong lobby, ulong user);

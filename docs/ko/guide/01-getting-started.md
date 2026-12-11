@@ -10,7 +10,7 @@
 |---|---|
 | Unity | 6000.0 이상 (개발은 6000.3.28f1, 6000.6.0f1에서도 검증) |
 | 서버 실행 | .NET SDK 10 또는 Docker |
-| 패키지 의존성 | LiteNetLib 2.1.4 (OpenUPM), 내장 모듈 Animation, Particle System, Physics, UnityWebRequest. Steam 모드를 쓰면 Steamworks.NET 2025.165.0(OpenUPM, 선택) |
+| 패키지 의존성 | LiteNetLib 2.1.4 (OpenUPM), 내장 모듈 Animation, Audio, Particle System, Physics, UnityWebRequest. Steam 모드를 쓰면 Facepunch.Steamworks DLL(선택, 프로젝트에 직접 복사) |
 | 플랫폼 | UDP 소켓을 열 수 있는 플랫폼 |
 
 - 검증한 플랫폼은 macOS 에디터와 Windows, macOS, Linux 플레이어 빌드(Mono, IL2CPP)입니다. 모바일은 지원 계획이 없습니다.

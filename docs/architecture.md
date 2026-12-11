@@ -535,7 +535,9 @@ public partial class Player : NetworkBehaviour
 | NetworkTransform, NetworkRigidbody | Done |
 | NetworkAnimator, NetworkParticleSystem | Done (PlayMode unit tests + a 3-peer Unity host/client network test) |
 | Scene changes (SceneLoad/SceneReady, scene objects, late join) | Done (automated tests verify with a runtime scene loader; loading real Build Settings scenes was confirmed in a real game project) |
-| Steam mode (Steam lobbies, Steam Datagram Relay, host succession, invites) | Done. Automated tests use an in-memory fake Steam. With real Steam, initialization, lobby creation, publishing room info, changing properties, search, a host session and leaving were confirmed in the macOS editor with one account. Joining across several accounts, SDR send/receive and a real host change were confirmed in four-player play in a real game project. It worked in Windows, macOS and Linux player builds and IL2CPP builds, and invites worked too. The invite overlay (it does not appear with the test App ID) is not confirmed |
+| Text and voice chat (TextChat, VoiceChat, Unity components) | Done (dotnet tests over in-process rooms, PlayMode tests with fake Steam. Microphone capture and speaker playback have not been run in a real editor) |
+| Steam room passwords, friends-only and private rooms | Done (fake Steam tests. Not yet checked with real Steam accounts) |
+| Steam mode (Steam lobbies, Steam Datagram Relay, host succession, invites) | Done. Since 0.3 the adapter is Facepunch.Steamworks; the real-Steam checks below were done with the earlier Steamworks.NET adapter. Automated tests use an in-memory fake Steam. With real Steam, initialization, lobby creation, publishing room info, changing properties, search, a host session and leaving were confirmed in the macOS editor with one account. Joining across several accounts, SDR send/receive and a real host change were confirmed in four-player play in a real game project. It worked in Windows, macOS and Linux player builds and IL2CPP builds, and invites worked too. The invite overlay (it does not appear with the test App ID) is not confirmed |
 | Docker packaging (Dockerfile, compose, .env.example) | Done. Restore/publish with the same build context and Production startup (signing key required, REST, UDP relay, migration) were checked. `docker build` and running the container were confirmed in the deployment of a real game project (the repository's development environment has no Docker). |
 
 ## 9. Steam mode
@@ -547,7 +549,8 @@ With `NetworkConfig.Mode = Steam` the P2PNet server is not used. What the server
 | Authentication | The Steam account (SteamID64). Steam vouches for the sender |
 | Room creation/list/join by code/quick join | Steam lobbies and lobby data search (`SteamLobbyClient`) |
 | Membership, `PlayerRef` assignment, deciding the host and epoch | The room state the host (lobby owner) publishes in lobby data (`SteamRoomConnection`) |
-| NAT traversal, relay | Steam Datagram Relay (ISteamNetworkingMessages) |
+| NAT traversal, relay | Steam Datagram Relay (relay sockets of ISteamNetworkingSockets) |
+| Room passwords | The host checks a join proof in member data (9.6) |
 | Detecting host departure and selecting a new host | Steam lobby ownership transfer |
 
 ### 9.1 Structure
@@ -562,8 +565,8 @@ flowchart TB
     SLC["SteamLobbyClient"]
     ISP["ISteamPlatform"]
   end
-  subgraph Steam["P2PNet.Steam (compiled only with Steamworks.NET)"]
-    SWP["SteamworksPlatform"]
+  subgraph Steam["P2PNet.Steam (compiled only with Facepunch.Steamworks)"]
+    SWP["FacepunchSteamPlatform"]
   end
   Session --> IRC
   RC -.implements.-> IRC
@@ -574,7 +577,7 @@ flowchart TB
 ```
 
 - **`ISteamPlatform`** (`Runtime/Core/Steam`): the interface for the Steam features P2PNet uses (account, lobbies, P2P messages). Core does not reference Steamworks, so the whole Steam mode logic is verified with `dotnet test`. Callbacks and events are raised only inside `Poll()`.
-- **`SteamworksPlatform`** (`Runtime/Steam`, asmdef `P2PNet.Steam`): the Steamworks.NET implementation. Through the asmdef's `versionDefines` it is compiled only when the `com.rlabrecque.steamworks.net` package is present, and when loaded it registers itself with `NetworkManager.SteamPlatformFactory`. If the game has already initialized Steam, it uses that as is and does not shut it down on exit.
+- **`FacepunchSteamPlatform`** (`Runtime/Steam`, asmdef `P2PNet.Steam`): the Facepunch.Steamworks implementation. The asmdef's `defineConstraints` require `P2PNET_FACEPUNCH`, which the editor script `Editor/FacepunchDefine.cs` adds to the Standalone target when a `Facepunch.Steamworks.*` DLL is in the project and removes when it is gone. When loaded it registers itself with `NetworkManager.SteamPlatformFactory`. If the game has already initialized Steam (`SteamClient.Init`), it uses that as is and does not shut it down on exit; otherwise it initializes with `FacepunchSteamPlatform.AppId`, `NetworkConfig.SteamAppId` or `steam_appid.txt`. Facepunch events and async results are queued and handed over inside `Poll()`. The binary package ships this folder as source, because Facepunch has a differently named assembly per platform (Win64, Win32, Posix).
 - **`SteamLobbyClient`**: the counterpart of `LobbyClient`. The result is a `SteamRoomTicket` (lobby ID and entry nonce), and errors are reported with the same `LobbyException` codes as server mode.
 - **`SteamRoomConnection`**: the counterpart of `RoomConnection`. It implements both the control surface (`IRoomControl`) and the game links (`IPeerLinks`).
 - Unity: `NetworkManager.Steam.cs`. The room API branches into `LobbyClient` or `SteamLobbyClient` depending on the mode, and what follows (`ConnectAsync`, session lifetime, callbacks) is shared.
@@ -601,7 +604,7 @@ The lobby data format is in [chapter 8 of protocol.md](protocol.md#8-steam-mode-
 
 ### 9.4 Game links
 
-- ISteamNetworkingMessages establishes a session when the first message is sent, so there is no negotiation stage. A client creates the host link when its join is confirmed, and the host creates a member's link when it accepts that member. The session always starts with the client's `Hello`.
+- Each peer listens on a relay socket at virtual port `SteamChannel`. The first send to a remote opens a relay connection to it (`ConnectRelay`), so there is no negotiation stage in the session; reliable messages sent before the connection is up are queued. When both sides connect at once, the connection opened by the lower SteamID is kept. Each message carries a 1-byte flag header (protocol.md 8.4). A client creates the host link when its join is confirmed, and the host creates a member's link when it accepts that member. The session always starts with the client's `Hello`.
 - Session requests are accepted only from members in the table on the host, and only from the current host on a client. Received messages are filtered by the same criteria. Steam vouches for the sender by SteamID.
 - Only messages of `MaxGamePacketBytes + 16` or less are accepted. `Delivery` is mapped to two kinds: reliable (delivered as ReliableOrdered) and unreliable.
 - `LinkType.Steam` is for local display. It is not carried in server control messages (the server rejects values greater than `Relay`).
@@ -622,10 +625,41 @@ The lobby data format is in [chapter 8 of protocol.md](protocol.md#8-steam-mode-
 - Kick: the host puts the account on the kick list (lobby data, the most recent 64) and removes it from the table. The kicked client ends with `Closed(Kicked)` and leaves the Steam lobby itself. The lobby client checks the kick list before joining (`banned`), and the host also refuses accounts on the list.
 - Steam lobbies have no API to forcibly remove a member. A tampered client can occupy a lobby slot, but it does not get a `PlayerRef` and the host does not accept its session.
 - Room properties (`isOpen`, `isVisible`, metadata) are in lobby data. `isOpen` is also reflected in `SetLobbyJoinable`. A non-host peer re-reads lobby data when it changes and raises `PropertiesChanged`.
-- Room passwords are not supported. Lobby data can be read by every member and by anyone searching, so there is nowhere to delegate password verification.
+- Room passwords, friends-only and private rooms: the host is the gate (protocol.md 8.5). A password room keeps only a salt in lobby data. A joining peer derives a key from the password with PBKDF2 and writes an HMAC proof bound to the lobby, its SteamID and its entry nonce in its member data; the host checks it with the key it holds, and every member who joined with the password holds the key, so checking continues after host succession. Wrong passwords lock the room with the same doubling lockout as the server. In friends-only and private rooms the host admits its own Steam friends and anyone a current member lists as a friend. Refusals go in the `p2p.deny` lobby data; the joining peer sees its own entry, leaves the lobby and fails with `wrong_password`, `rate_limited`, `friends_only` or `invite_only`. `SetLobbyType` changes the type during play; members already in stay.
+- Friends' rooms: `ListFriendRoomsAsync` reads the lobbies Steam reports for friends who are in this game (including friends-only lobbies and hidden public rooms, not private ones).
 
 ### 9.7 Verification
 
 - dotnet (`P2PNet.Core.Tests/Steam`, in-memory `FakeSteamNetwork`): lobby data encoding, lobby client (create, join by code/ID, list, quick join, errors, cancellation, timeouts, threading), room connection (membership, links, leave/crash, rejoin, kick, properties, succession, tampered state), session (replication, prediction, migration on normal leave/crash, kick, late join, network conditions).
 - Unity PlayMode (`SteamModePlayModeTests`, fake Steam): with two or three `NetworkManager`s, create/join by code/avatar replication, succession after the host leaves, auto-join on invite acceptance, joining from the list, kick, Steam not running and cancellation.
-- Real Steam (`SteamworksLiveTests`): runs only when the Steamworks.NET package and the Steam client are present, and is Ignored otherwise. It covers only what can be done with one account.
+- Admission (`SteamAdmissionTests`): password proofs (pinned values), wrong passwords and lockout, friends-only and private rooms with vouching, denial handling on the joining side, `SetLobbyType`, checking after host succession, friends' rooms.
+- Real Steam (`SteamworksLiveTests`): runs only when the Facepunch.Steamworks adapter is compiled and the Steam client is running, and is Ignored otherwise. It covers only what can be done with one account. The Facepunch adapter has been type-checked against Facepunch.Steamworks but not yet run against real Steam.
+
+## 10. Text and voice chat
+
+`TextChat` and `VoiceChat` (`Runtime/Core/Chat`) are optional extensions that work on any `IRoomConnection` (server mode and Steam mode) without `NetworkSession`. They read and write their own message types (TextChat 70, Voice 71, protocol.md 6.2) on `Connection.Links`; `NetworkSession` ignores those types after its epoch check, so chat works before, during and after a session and peers that do not use it are unaffected. Unity wraps them in `NetworkTextChat` and `NetworkVoiceChat` (`Runtime/Unity/Chat`), which bind to `NetworkManager.Instance.Connection` in `Update`.
+
+### 10.1 Routing
+
+- Star topology, like Rpc: a client sends only to the host. The host replaces the origin with the real sender, delivers to itself and forwards to the other members (a whisper only to its target). Clients accept only packets from `Room.Host` with the current `Control.Epoch`.
+- The host applies the limits, so a tampered client cannot flood others: a token bucket per sender for text (`TextChatSettings`), a per-second frame cap per sender for voice (`VoiceChatSettings.MaxFramesPerSecond`). Text is also sanitized on both ends (`TextChat.Sanitize`).
+- Per-player state (rate buckets, voice streams) is dropped on `MemberLeft`. On `HostMigrated` voice streams are reset because sequences restart with the new route.
+- Mutes are local: a muted player's messages are dropped on receipt, and the components keep mutes across rooms.
+
+### 10.2 Voice pipeline
+
+```
+Microphone (AudioClip ring) → downmix → VoiceResampler → frames (FrameSamples) → [voice activity / push-to-talk]
+  → IVoiceEncoder → Voice(71) → host → members
+  → per speaker: IVoiceDecoder → VoiceStream (jitter buffer + resampler) → VoiceAudioOutput.OnAudioFilterRead
+```
+
+- Codec: `IVoiceCodec` with a one-byte id. The default `ImaAdpcmCodec` (id 1) is IMA ADPCM, 4 bits per sample, 16 kHz × 20 ms frames of 164 bytes (about 66 kbit/s), no native code, every frame decodable on its own so lost frames do not corrupt later ones. Applications can register their own codec (for example Opus) with `RegisterCodec` and an id of 128 or more.
+- `VoiceStream` (one per speaker, thread-safe): frames are placed by `sequence`; playback starts after `JitterFrames` (3) frames are buffered and pauses to rebuffer on underrun; gaps up to `MaxConcealedFrames` are filled with `DecodeMissing` (a fade from the last sample); frames older than what was played are dropped; on overflow the oldest frame is dropped. The reader resamples to the output rate.
+- Playback: each speaker gets a child `AudioSource` that copies the settings of `SpeakerTemplate` (so 3D sound and mixer groups work) and plays a looping clip of ones; `VoiceAudioOutput.OnAudioFilterRead` multiplies it by the stream samples on the audio thread.
+- Capture: `Microphone` is unavailable on WebGL; the component logs once and works listen-only.
+
+### 10.3 Verification
+
+- dotnet (`P2PNet.Core.Tests/Chat`, over in-process rooms): text delivery, whisper routing, origin overwrite, rate limits, sanitizing, mutes, leaving members; codec quality (SNR), independent frames, malformed input, stream ordering/underrun/late frames/restart/overflow, resampler, voice delivery and limits.
+- Unity: EditMode component settings (`ChatComponentTests`), PlayMode text and voice between two `NetworkManager`s over fake Steam (`ChatPlayModeTests`). These were compiled against Unity's assemblies but not run in this change. Microphone capture and audible playback need a manual check in the editor.

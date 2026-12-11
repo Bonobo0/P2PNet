@@ -36,6 +36,12 @@ namespace P2PNet
         SceneReady = 67,
         AuthorityRequest = 68,
 
+        // 확장 메시지 (70-): 세션 없이 IRoomConnection 위에서 동작합니다.
+        /// <summary>텍스트 채팅. Core의 TextChat이 보내고 받습니다.</summary>
+        TextChat = 70,
+        /// <summary>음성 프레임. Core의 VoiceChat이 보내고 받습니다.</summary>
+        Voice = 71,
+
         /// <summary>애플리케이션 정의 메시지 (CLI 채팅, 게임별 커스텀 데이터). 본문 형식은 앱이 정합니다.</summary>
         Custom = 100,
     }

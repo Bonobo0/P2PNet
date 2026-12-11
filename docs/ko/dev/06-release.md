@@ -6,8 +6,8 @@
 
 | 대상 | 위치 | 현재 | 규칙 |
 |---|---|---|---|
-| Unity 패키지 | `unity/Packages/com.bonobo.p2pnet/package.json` `version` | 0.2.0 | 공개 API 변경을 기준으로 올립니다 |
-| dotnet 어셈블리 | `Directory.Build.props` `Version` | 0.2.0 | 패키지 버전과 맞춥니다 |
+| Unity 패키지 | `unity/Packages/com.bonobo.p2pnet/package.json` `version` | 0.3.0 | 공개 API 변경을 기준으로 올립니다 |
+| dotnet 어셈블리 | `Directory.Build.props` `Version` | 0.3.0 | 패키지 버전과 맞춥니다 |
 | 프로토콜 | `Runtime/Protocol/ProtocolInfo.cs` `Version` | 1 | 첫 릴리스까지 1. 이후 호환되지 않는 와이어 변경마다 올립니다 |
 | 서버 이미지 | 빌드할 때 태그 | - | 프로토콜 버전을 태그에 드러내면 운영이 쉽습니다 |
 
@@ -39,9 +39,9 @@ scripts/pack-unity-dll.sh --skip-compile --install A B      # 방금 만든 Libr
 - DLL과 PDB의 메타 GUID는 스크립트에 고정돼 있습니다. **바꾸지 마세요.** 씬과 프리팹의 컴포넌트 참조가 `{fileID: MD4("s\0\0\0"+namespace+class) 앞 4바이트, guid: DLL GUID}`라서, GUID가 바뀌면 모든 참조가 Missing이 됩니다.
 - `--install`은 소스 패키지에서 바이너리 패키지로 처음 옮길 때 필요한 일도 합니다. 패키지 폴더 밖을 가리키는 manifest의 `file:` 의존성을 지우고, 씬/프리팹/에셋의 P2PNet `.cs` 스크립트 참조를 DLL 클래스 참조로 바꾸고, asmdef의 P2PNet asmdef 참조를 지웁니다(DLL은 자동 참조이고, `overrideReferences` asmdef에는 `precompiledReferences`로 넣음). 이미 바이너리면 패키지 폴더만 바꿉니다. 설치 뒤에는 에디터에서 Package Manager를 다시 해석합니다(`Client.Resolve()` 또는 에디터 재시작).
 - 런타임 어셈블리에 `#if UNITY_EDITOR`/플랫폼 define을 쓰면 에디터 기준으로 컴파일된 코드가 플레이어에 들어갑니다. 금지입니다(`AGENTS.md` Unity 계층 규칙).
-- `P2PNet.Steam.dll`(Steamworks.NET 어댑터)도 `Runtime/`에 들어갑니다. 그래서 `unity/` 개발 프로젝트 manifest에 `com.rlabrecque.steamworks.net`이 있어야 합니다. 이 DLL의 메타는 에디터와 데스크톱 플레이어에서만 켜고, `defineConstraints: STEAMWORKS_NET`과 `isExplicitlyReferenced: 1`을 둡니다.
-  - `STEAMWORKS_NET`은 Steamworks.NET 패키지의 에디터 스크립트가 Standalone 빌드 대상에 넣는 심볼입니다. Steamworks.NET이 없는 게임 프로젝트에서는 DLL이 로드되지 않습니다.
-  - 자동 참조를 끈 이유: Steamworks.NET을 지웠는데 심볼만 남은 프로젝트에서 이 DLL이 로드에 실패해도 게임 어셈블리(Assembly-CSharp)가 같이 로드되지 않는 일을 막기 위해서입니다. 세 경우(패키지와 심볼 있음, 심볼만 있음, 둘 다 없음)를 빈 프로젝트의 batchmode로 확인했습니다.
+- Steam 어댑터(`Runtime/Steam`, Facepunch.Steamworks)는 asmdef, 메타와 함께 **소스**로 들어갑니다(`copy_steam_source`). Facepunch는 플랫폼마다 어셈블리 이름이 달라서(`Facepunch.Steamworks.Win64/Win32/Posix`) 한 번 컴파일한 DLL로는 모든 데스크톱 대상을 맞출 수 없습니다. 게임 프로젝트가 빌드 대상의 Facepunch DLL로 어댑터를 컴파일합니다. P2PNet DLL은 자동 참조되므로 복사본의 asmdef에서는 P2PNet asmdef 참조를 뺍니다.
+  - asmdef의 `defineConstraints`(`P2PNET_FACEPUNCH`) 때문에 Facepunch.Steamworks가 없는 프로젝트에서는 컴파일되지 않습니다. 심볼을 넣고 빼는 `FacepunchDefine`은 `P2PNet.Editor.dll`에 들어 있습니다.
+  - 패키지를 만들 때 `unity/` 개발 프로젝트에 Facepunch.Steamworks가 없어도 됩니다.
 - 테스트와 샘플(`Samples~`)은 바이너리 패키지에 들어가지 않습니다.
 
 ## 샘플
@@ -65,7 +65,7 @@ docker build -t p2pnet-server:<version> .
 
 - `.github/workflows/publish-public.yml`: 비공개 저장소의 `main`에 푸시될 때마다(수동 실행도 `main`에서만) 추적 중인 파일 전체를 공개 저장소 `main`에 커밋 하나로 올립니다. 비공개 저장소의 커밋 기록과 커밋 메시지는 옮기지 않습니다. 공개 쪽 커밋 메시지는 `Update to <버전> (<날짜>)`입니다. 커밋과 태그의 작성자는 저장소 소유자 계정이고 주소는 GitHub noreply 주소(`<id>+<owner>@users.noreply.github.com`)입니다.
 - `.publicignore`: 공개 저장소로 보내지 않을 경로를 저장소 루트 기준으로 한 줄에 하나씩 적습니다.
-- 버전 태그(`v*`)를 비공개 저장소에 푸시하면 같은 이름의 태그를 공개 저장소에 만듭니다. 태그 이름은 `package.json`의 버전과 같아야 합니다(`v0.2.0` ↔ `0.2.0`). 다르면 실패합니다. 태그 실행은 공개 `main`을 바꾸지 않습니다.
+- 버전 태그(`v*`)를 비공개 저장소에 푸시하면 같은 이름의 태그를 공개 저장소에 만듭니다. 태그 이름은 `package.json`의 버전과 같아야 합니다(`v0.3.0` ↔ `0.3.0`). 다르면 실패합니다. 태그 실행은 공개 `main`을 바꾸지 않습니다.
 - `.github/workflows/release.yml`: 공개 저장소에서만 실행됩니다. 올라온 태그로 GitHub 릴리스를 만듭니다. 릴리스 노트는 비공개 저장소에 같은 태그의 릴리스가 있으면 그 본문이고, 없으면 태그 이름입니다. 노트를 넣으려면 태그만 푸시하지 말고 비공개 저장소에서 `gh release create <태그> --notes-file <파일>`로 태그와 릴리스를 같이 만드세요.
 
 처음 한 번 설정할 것:
@@ -93,6 +93,8 @@ docker build -t p2pnet-server:<version> .
 
 릴리스 노트에 적거나, 해당 환경을 쓰기 전에 직접 확인해야 하는 것들입니다.
 
-- Steam 모드: 초대 오버레이(테스트용 App ID에서는 뜨지 않았습니다). 초대 자체와 여러 계정 사이의 참가, SDR 게임 데이터 송수신, 호스트 교체는 실제 게임 프로젝트의 4인 플레이로 확인했습니다.
+- Steam 모드: 초대 오버레이(테스트용 App ID에서는 뜨지 않았습니다). 초대 자체와 여러 계정 사이의 참가, SDR 게임 데이터 송수신, 호스트 교체는 실제 게임 프로젝트의 4인 플레이로 확인했습니다. 이 확인은 0.2.x의 Steamworks.NET 어댑터로 한 것입니다.
+- 0.3부터의 Steam 모드: Facepunch.Steamworks 어댑터는 Facepunch.Steamworks에 대해 타입 검사까지 했고 실제 Steam에서는 돌려 보지 않았습니다. 방 비밀번호와 친구 전용·비공개 방은 가짜 Steam으로만 테스트했습니다.
+- 음성 채팅: 실제 에디터나 플레이어에서의 마이크 입력과 소리 재생. 채팅 컴포넌트의 Unity 테스트는 아직 Unity에서 돌리지 않았습니다.
 
 실제 NAT 환경의 홀펀칭, 인스턴스 슬롯, Docker 이미지 빌드, 실제 리버스 프록시 뒤의 동작, Build Settings 씬을 로드하는 씬 전환, 서버 모드와 Steam 모드의 Windows, macOS, Linux 플레이어 빌드와 IL2CPP 빌드는 실제 게임 프로젝트에서 확인했습니다. 모바일(iOS/Android)은 지원 계획이 없습니다. 전체 남은 과제는 [README의 남은 과제](../../../README.ko.md#남은-과제)에 있습니다.

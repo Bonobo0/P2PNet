@@ -220,18 +220,13 @@ namespace P2PNet
 
         /// <summary>
         /// 룸 코드로 참가합니다. 호스트와 핸드셰이크가 끝나면 완료됩니다.
-        /// Steam 모드는 룸 비밀번호를 지원하지 않습니다(password를 주면 invalid_request).
+        /// 비밀번호가 걸린 룸은 password가 필요합니다(틀리면 <see cref="LobbyException"/> wrong_password). Steam 모드에서는 호스트가 확인합니다.
         /// </summary>
         public Task JoinRoomAsync(string code, string password = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(code)) throw new ArgumentException("room code is required", nameof(code));
             if (IsSteamMode)
-                return StartWithSteamAsync((lobby, ct) =>
-                {
-                    if (!string.IsNullOrEmpty(password))
-                        throw new LobbyException(400, "invalid_request", "room passwords are not supported in Steam mode");
-                    return lobby.JoinByCodeAsync(code.Trim(), ct);
-                }, cancellationToken);
+                return StartWithSteamAsync((lobby, ct) => lobby.JoinByCodeAsync(code.Trim(), password, ct), cancellationToken);
             return StartWithTicketAsync(ct => Lobby.JoinByCodeAsync(code.Trim(), password, ct), cancellationToken, login: true);
         }
 
@@ -554,6 +549,7 @@ namespace P2PNet
                 case DisconnectCode.ProtocolMismatch: return "client and server protocol versions differ";
                 case DisconnectCode.Kicked: return "kicked from the room";
                 case DisconnectCode.Replaced: return "another connection of the same account joined this room";
+                case DisconnectCode.Rejected: return "the host rejected the join (wrong password, or the room is friends-only or invite-only)";
                 case DisconnectCode.None: return "the connection to the room was lost";
                 default: return "the server closed the connection (" + code + ")";
             }

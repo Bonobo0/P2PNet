@@ -60,6 +60,9 @@ namespace P2PNet
         ServerShutdown = 8,
         InvalidToken = 9,
         LeftRoom = 10,
+
+        /// <summary>Steam 모드: 호스트가 입장을 거부함(비밀번호 틀림, 친구 전용/비공개 룸).</summary>
+        Rejected = 11,
     }
 
     /// <summary>서버가 제어 요청을 거부할 때 보내는 오류 코드.</summary>

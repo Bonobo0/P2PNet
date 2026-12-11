@@ -1,6 +1,6 @@
 {
   "name": "com.bonobo.p2pnet",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "P2PNet",
   "description": "Host-authoritative P2P multiplayer for Unity: direct NAT punch-through with relay fallback, room lobby, tick-based prediction and host migration.",
   "unity": "6000.0",
@@ -11,6 +11,7 @@
   "dependencies": {
     "com.revenantx.litenetlib": "2.1.4",
     "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.particlesystem": "1.0.0",
     "com.unity.modules.physics": "1.0.0",
     "com.unity.modules.unitywebrequest": "1.0.0"

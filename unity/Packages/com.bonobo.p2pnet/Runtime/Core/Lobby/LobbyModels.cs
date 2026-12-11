@@ -41,6 +41,9 @@ namespace P2PNet
         public bool HasPassword;
         public Dictionary<string, string> Metadata = new Dictionary<string, string>();
 
+        /// <summary>Steam 모드 전용: Steam 로비 종류. 서버 모드와 로비 종류를 적지 않은 룸에서는 null입니다.</summary>
+        public SteamLobbyType? SteamLobbyType;
+
         internal static RoomSummary FromJson(Dictionary<string, object> json) => new RoomSummary
         {
             RoomId = json.GetString("roomId"),

@@ -19,7 +19,7 @@
 |---|---|---|
 | `Mode` | `Server` | `Server`: P2PNet 서버(REST 로비, 홀펀칭/Relay). `Steam`: Steam 로비와 Steam Datagram Relay, 서버 불필요 |
 
-Steam 모드 전용 항목(`SteamLobbyDistance`, `SteamAutoJoinInvites`, `SteamChannel`, `SteamHostTimeoutSeconds`)과 Steam 모드에서 쓰지 않는 항목은 [13장](13-steam.md#설정-항목)에 있습니다.
+Steam 모드 전용 항목(`SteamAppId`, `SteamLobbyDistance`, `SteamAutoJoinInvites`, `SteamChannel`, `SteamHostTimeoutSeconds`)과 Steam 모드에서 쓰지 않는 항목은 [13장](13-steam.md#설정-항목)에 있습니다.
 
 ## Server
 

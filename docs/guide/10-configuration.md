@@ -19,7 +19,7 @@
 |---|---|---|
 | `Mode` | `Server` | `Server`: the P2PNet server (REST lobby, hole punching/relay). `Steam`: Steam lobbies and Steam Datagram Relay, no server needed |
 
-The Steam-mode-only fields (`SteamLobbyDistance`, `SteamAutoJoinInvites`, `SteamChannel`, `SteamHostTimeoutSeconds`) and the fields not used in Steam mode are in [chapter 13](13-steam.md#configuration-fields).
+The Steam-mode-only fields (`SteamAppId`, `SteamLobbyDistance`, `SteamAutoJoinInvites`, `SteamChannel`, `SteamHostTimeoutSeconds`) and the fields not used in Steam mode are in [chapter 13](13-steam.md#configuration-fields).
 
 ## Server
 

@@ -79,13 +79,12 @@ dotnet run --project dotnet/P2PNet.Cli -- join K663VS --profile bob --bot
 ```json
 {
   "scopedRegistries": [
-    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.revenantx.litenetlib", "com.rlabrecque.steamworks.net"] }
+    { "name": "OpenUPM", "url": "https://package.openupm.com", "scopes": ["com.revenantx.litenetlib"] }
   ],
   "testables": ["com.bonobo.p2pnet"],
   "dependencies": {
     "com.bonobo.p2pnet": "file:/절대경로/P2PNet/unity/Packages/com.bonobo.p2pnet",
     "com.revenantx.litenetlib": "2.1.4",
-    "com.rlabrecque.steamworks.net": "2025.165.0",
     "com.unity.test-framework": "1.8.0",
     "com.unity.inputsystem": "1.20.0",
     "com.unity.pipeline": "0.8.0-exp.1"
@@ -94,8 +93,8 @@ dotnet run --project dotnet/P2PNet.Cli -- join K663VS --profile bob --bot
 ```
 
 - `testables`가 있어야 패키지의 테스트 어셈블리가 Test Runner에 나옵니다.
-- `com.rlabrecque.steamworks.net`(Steamworks.NET)이 있어야 Steam 어댑터(`P2PNet.Steam`)가 컴파일됩니다. 없어도 나머지는 컴파일되고, 가짜 Steam을 쓰는 테스트도 돕니다. 실제 Steam 테스트(`SteamworksLiveTests`)만 Ignore가 됩니다. 저장소의 `unity/` 프로젝트 manifest에는 들어 있습니다(바이너리 패키지를 만들 때 필요).
-- Steamworks.NET은 프로젝트 루트에 `steam_appid.txt`(480)를 만듭니다. 실제 Steam 테스트는 Steam 클라이언트가 실행 중이고 로그인돼 있어야 돕니다.
+- Steam 어댑터(`P2PNet.Steam`)는 프로젝트에 Facepunch.Steamworks가 있을 때만 컴파일됩니다. [Facepunch.Steamworks 릴리스](https://github.com/Facepunch/Facepunch.Steamworks/releases)의 `Unity` 폴더를 `Assets/Plugins/Facepunch`에 복사하면 `Editor/FacepunchDefine.cs`가 `P2PNET_FACEPUNCH`를 넣습니다. 없어도 나머지는 컴파일되고, 가짜 Steam을 쓰는 테스트도 돕니다. 실제 Steam 테스트(`SteamworksLiveTests`)만 Ignore가 됩니다. 저장소의 `unity/` 프로젝트에서는 그 폴더를 git이 무시합니다.
+- 실제 Steam 테스트를 하려면 프로젝트 루트에 `480`이 든 `steam_appid.txt`를 만들고(Facepunch는 만들지 않음) Steam 클라이언트에 로그인해 둡니다.
 - `com.unity.pipeline`은 Unity CLI가 실행 중인 에디터에 명령을 보낼 때 필요합니다.
 - **Enter Play Mode Options에서 도메인/씬 리로드를 끈 상태**로도 테스트하세요. 패키지는 이 설정을 지원해야 합니다(스크립트 재컴파일 뒤 런타임 필드가 되살아나는 문제가 이 설정에서만 드러났습니다).
 - 샘플을 테스트 호스트에서 쓰려면 Package Manager에서 Party Demo를 Import합니다. `Samples~`를 고친 뒤에는 다시 Import해야 반영됩니다.

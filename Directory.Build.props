@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Authors>Bonobo0</Authors>
     <Product>P2PNet</Product>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <!-- Unity 패키지 경로. Protocol/Core 프로젝트가 이 경로의 소스를 링크합니다. -->

@@ -88,6 +88,7 @@ namespace P2PNet
             }
             _ownerMissingSince = -1;
             RefreshBans();
+            if (_room == null && CheckRejected()) return;
 
             if (_state != null && _state.Host == local && owner == local)
             {
@@ -101,6 +102,8 @@ namespace P2PNet
             if (owner == local && (_state == null || _state.Host != local)) TryPromote(published);
             if (!Active) return;
             if (_room != null && !_room.IsHost && _propertiesStale) RefreshProperties();
+            if (!Active) return;
+            if (_room != null && !_room.IsHost) UpdateVouches();
         }
 
         private SteamRoomState ReadPublished()
@@ -169,7 +172,8 @@ namespace P2PNet
                 MaxPlayers = _platform.GetLobbyMemberLimit(_lobby),
                 IsOpen = _platform.GetLobbyData(_lobby, SteamLobbyData.KeyOpen) != "0",
                 IsVisible = _platform.GetLobbyData(_lobby, SteamLobbyData.KeyVisible) == "1",
-                HasPassword = false,
+                HasPassword = !string.IsNullOrEmpty(_platform.GetLobbyData(_lobby, SteamLobbyData.KeyPassword)),
+                SteamLobbyType = SteamLobbyData.ReadType(_platform, _lobby),
                 Metadata = SteamLobbyData.ReadMetadata(_platform, _lobby, _dataBuffer),
                 Host = _state.PlayerOf(_state.Host),
                 LocalPlayer = _state.PlayerOf(_platform.LocalId),
@@ -179,6 +183,8 @@ namespace P2PNet
             _room = room;
             _propertiesStale = false;
             _phase = Phase.Joined;
+            // 입장 증명은 받아들여진 뒤에는 필요 없습니다. 오래 남겨 두지 않습니다.
+            if (_passwordKey != null) _platform.SetLobbyMemberData(_lobby, SteamLobbyData.MemberKeyProof, string.Empty);
             P2PLog.Info($"steam: joined room {room} as {room.LocalPlayer}");
             Joined?.Invoke(room);
             if (_phase != Phase.Joined) return;
@@ -338,6 +344,11 @@ namespace P2PNet
                 }
 
                 // 새 멤버를 받습니다. 입장 표시(프로토콜 버전과 nonce)가 도착한 멤버만 대상입니다.
+                RefreshDenied();
+                bool hasPassword = !string.IsNullOrEmpty(_platform.GetLobbyData(_lobby, SteamLobbyData.KeyPassword));
+                var type = SteamLobbyData.ReadType(_platform, _lobby);
+                if (SteamLobbyData.IsRestricted(type)) CollectVouches();
+                long now = Now;
                 int capacity = _room.MaxPlayers > 0 ? Math.Min(_room.MaxPlayers, ProtocolLimits.MaxMembers) : ProtocolLimits.MaxPlayersPerRoom;
                 for (int i = 0; i < _memberBuffer.Count; i++)
                 {
@@ -347,6 +358,13 @@ namespace P2PNet
                     if (!SteamLobbyData.TryParseJoin(join, out int version, out string nonce)) continue;
                     if (version != ProtocolInfo.Version) continue;
                     if (_retired.TryGetValue(id, out string retired) && retired == nonce) continue; // 떠나는 중인 이전 호스트
+                    var admission = Admit(id, nonce, hasPassword, type, now, out var denyReason);
+                    if (admission == AdmissionResult.Wait) continue;
+                    if (admission == AdmissionResult.Deny)
+                    {
+                        Deny(id, nonce, denyReason);
+                        continue;
+                    }
                     if (_state.Members.Count >= capacity || _state.NextPlayer > PlayerRef.MaxRawValue) continue;
                     var member = new SteamRoomMember { Player = new PlayerRef(_state.NextPlayer++), Id = id, Nonce = nonce };
                     _state.Members.Add(member);
@@ -355,6 +373,7 @@ namespace P2PNet
                     AddMemberLocal(member);
                     if (!Active) return;
                 }
+                PrunePending();
             }
             finally
             {
@@ -613,10 +632,12 @@ namespace P2PNet
             _propertiesStale = false;
             bool open = _platform.GetLobbyData(_lobby, SteamLobbyData.KeyOpen) != "0";
             bool visible = _platform.GetLobbyData(_lobby, SteamLobbyData.KeyVisible) == "1";
+            var type = SteamLobbyData.ReadType(_platform, _lobby);
             var metadata = SteamLobbyData.ReadMetadata(_platform, _lobby, _dataBuffer);
-            if (open == _room.IsOpen && visible == _room.IsVisible && SameMap(metadata, _room.Metadata)) return;
+            if (open == _room.IsOpen && visible == _room.IsVisible && type == _room.SteamLobbyType && SameMap(metadata, _room.Metadata)) return;
             _room.IsOpen = open;
             _room.IsVisible = visible;
+            _room.SteamLobbyType = type;
             _room.Metadata = metadata;
             PropertiesChanged?.Invoke(_room);
         }

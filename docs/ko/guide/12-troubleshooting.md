@@ -18,6 +18,9 @@
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
+| 초대나 친구 목록으로 들어오다 `wrong_password` | 비밀번호 룸인데 비밀번호 없이 참가함(`SteamAutoJoinInvites`는 비밀번호 없이 참가) | `SteamAutoJoinInvites`를 끄고 `SteamJoinRequested`에서 `JoinSteamLobbyAsync(lobbyId, password)`를 부릅니다 |
+| `friends_only` / `invite_only` | `FriendsOnly`/`Private` 룸인데 호스트나 멤버와 Steam 친구가 아님 | 룸 안의 누군가와 친구가 되거나, 호스트가 `SetSteamLobbyType`으로 종류를 바꿉니다 |
+| Steam 모드에서 0.2.x와 0.3 플레이어가 같이 못 함 | Facepunch.Steamworks 어댑터로 바뀌면서 게임 데이터 형식이 바뀜 | 같은 P2PNet 버전의 빌드를 씁니다 |
 | 같은 PC의 두 번째 인스턴스가 참가하면 방이 닫힘(`RoomClosed`), 또는 호스트가 `Replaced`로 끊김 | 두 인스턴스가 같은 기기 ID(같은 계정)를 씀 | 현재 버전은 인스턴스마다 다른 ID를 자동으로 씁니다. 오래된 빌드라면 다시 빌드하세요. 직접 관리한다면 `runner.DeviceId`를 인스턴스마다 다르게 넣습니다 |
 | `timed out while joining the room (state: WaitingForRoom)` | 서버 UDP 포트에 닿지 못함 | UDP 9050이 열려 있는지, 참가 응답의 `udp.host`/`udp.port`가 외부에서 닿는 주소인지 확인합니다. 서버의 `Udp__PublicHost`를 지정하세요 |
 | `timed out ... (state: Linking)` 또는 `(state: Handshaking)` | 호스트와 게임 링크를 만들지 못했거나 호스트가 응답하지 않음 | 호스트가 멈춰 있지 않은지(백그라운드에서 멈춤 → `RunInBackground`), `ForceRelay`로 Relay 경로가 되는지 확인합니다 |
@@ -32,8 +35,8 @@
 
 | 증상 | 원인 | 해결 |
 |---|---|---|
-| `steam_unavailable`, 메시지에 "needs a Steam platform" | Steamworks.NET 패키지가 없거나 어댑터(`P2PNet.Steam`)가 로드되지 않음 | `com.rlabrecque.steamworks.net`을 manifest에 추가합니다. 바이너리 패키지면 Scripting Define Symbols(Standalone)에 `STEAMWORKS_NET`이 있는지 봅니다 |
-| `steam_unavailable`, "Steam is not running" / 콘솔에 `Steam could not be initialized` | Steam 클라이언트가 꺼져 있음, 로그인 안 함, `steam_appid.txt` 없음 | Steam을 켜고 로그인합니다. 프로젝트 루트(빌드는 실행 파일 옆)에 `steam_appid.txt`를 두고 에디터를 다시 시작합니다 |
+| `steam_unavailable`, 메시지에 "needs a Steam platform" | Facepunch.Steamworks DLL이 없거나 어댑터(`P2PNet.Steam`)가 컴파일되지 않음 | Facepunch.Steamworks의 `Unity` 폴더를 `Assets/Plugins`에 복사합니다. Scripting Define Symbols(Standalone)에 `P2PNET_FACEPUNCH`가 있는지, 콘솔에 `P2PNet.Steam` 컴파일 오류가 없는지 봅니다 |
+| `steam_unavailable`, "Steam is not running" / 콘솔에 `Steam could not be initialized` | Steam 클라이언트가 꺼져 있음, 로그인 안 함, App ID 없음 | Steam을 켜고 로그인합니다. `NetworkConfig.SteamAppId`를 정하거나 프로젝트 루트(빌드는 실행 파일 옆)에 `steam_appid.txt`를 둡니다 |
 | 코드로 참가하면 `room_not_found` | 로비 종류가 `FriendsOnly`/`Private`, `AppKey`가 다름, 프로토콜 버전이 다름, 룸이 닫힘/가득 참 | 코드 참가는 `Public`/`Invisible` 로비만 됩니다. 두 빌드의 `AppKey`와 P2PNet 버전을 맞춥니다 |
 | 같은 PC의 두 인스턴스가 서로 참가하지 못함 | Steam 계정이 같음 | 계정 두 개와 PC 두 대로 테스트합니다 |
 | 초대 창이 안 뜸 | 에디터, 또는 오버레이가 꺼져 있음 | 빌드에서 확인합니다. Steam 설정에서 게임 중 오버레이를 켭니다 |

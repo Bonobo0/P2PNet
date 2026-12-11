@@ -171,7 +171,8 @@ Stale CS errors left in the editor console (from auto-compilation while files we
 | `WaitFor(condition, what)`, `WaitTask(task, what)` | `NetworkManagerPlayModeTests.cs` | Advances frames while running the bots. 20 seconds by default |
 | `TestSceneManager` | `.Scenes.cs` | A scene loader that creates runtime scenes without Build Settings |
 | `SteamModePlayModeTests.CreatePeer(name)` | `SteamModePlayModeTests.cs` | A NetworkManager with `Mode = Steam` and a fake Steam user. Runs without a server |
-| `SteamworksLiveTests` | `SteamworksLiveTests.cs` | Checks against real Steam (Steamworks.NET). Ignored without the package or the Steam client. Covers only what works with one account |
+| `SteamworksLiveTests` | `SteamworksLiveTests.cs` | Checks against real Steam (Facepunch.Steamworks adapter). Ignored without the Facepunch DLLs or the Steam client. Covers only what works with one account |
+| `ChatPlayModeTests` | `ChatPlayModeTests.cs` | `NetworkTextChat` and `NetworkVoiceChat` between two Steam-mode managers over fake Steam (capture off, frames sent with `Voice.SendFrame`) |
 
 Things to watch out for when writing PlayMode tests:
 

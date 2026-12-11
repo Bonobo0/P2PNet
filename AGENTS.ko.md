@@ -37,7 +37,10 @@ unity/Packages/com.bonobo.p2pnet/  배포되는 UPM 패키지 (Protocol/Core 소
   Runtime/Unity/Components         NetworkTransform, NetworkRigidbody, NetworkAnimator, NetworkParticleSystem
   Runtime/Unity/Plugins/SourceGen  생성기 DLL (Release 빌드가 복사, 커밋 대상)
   Runtime/Core/Steam               Steam 모드 로직 (ISteamPlatform, SteamLobbyClient, SteamRoomConnection). Steamworks 참조 없음
-  Runtime/Steam                    asmdef P2PNet.Steam (Steamworks.NET 어댑터 SteamworksPlatform. 그 패키지가 있을 때만 컴파일)
+  Runtime/Core/Chat                TextChat, VoiceChat, 음성 코덱/지터 버퍼/리샘플러 (확장 메시지 70/71, 세션 없이 동작)
+  Runtime/Unity/Chat               NetworkTextChat, NetworkVoiceChat, VoiceAudioOutput
+  Runtime/Steam                    asmdef P2PNet.Steam (Facepunch.Steamworks 어댑터 FacepunchSteamPlatform. P2PNET_FACEPUNCH가 있을 때만 컴파일)
+  Editor/FacepunchDefine.cs        Facepunch.Steamworks DLL이 있으면 P2PNET_FACEPUNCH를 넣고, 없으면 뺌
   Editor/                          asmdef P2PNet.Editor (프리팹 테이블 베이커, 메뉴)
   Tests/EditMode, Tests/PlayMode   Unity 테스트
   Tests/Shared                     테스트용 MonoBehaviour (asmdef P2PNet.Tests.Shared, 런타임 어셈블리)
@@ -72,7 +75,7 @@ scripts/unity-test.sh All --with-server             # PlayMode 통합 테스트�
 
 - 에디터가 여러 개면 `--project <path>`나 `P2PNET_UNITY_PROJECT`로 지정합니다.
 - 실행 중인 에디터가 없으면 `unity/` 프로젝트로 batchmode를 실행합니다. `--batchmode`로 강제할 수도 있습니다. batchmode와 DLL 패키지 빌드는 환경 변수 `UNITY_PATH`(에디터 실행 파일 경로)가 필요합니다. batchmode는 같은 프로젝트가 에디터에 열려 있으면 실행되지 않습니다.
-- 테스트 호스트 프로젝트 manifest에는 Steamworks.NET(`com.rlabrecque.steamworks.net` 2025.165.0, OpenUPM scope 포함)도 넣어 두었습니다. 프로젝트 루트의 `steam_appid.txt`는 480입니다. `SteamworksLiveTests`는 Steam 클라이언트가 켜져 있고 로그인돼 있을 때만 돌고, 아니면 Ignore입니다.
+- Facepunch.Steamworks는 UPM 패키지가 아니고 커밋하지 않습니다. Steam 어댑터를 컴파일하려면 릴리스의 `Unity` 폴더를 프로젝트의 `Assets/Plugins/Facepunch`에 복사하고(`unity/`에서는 git이 무시), 프로젝트 루트에 `steam_appid.txt`(480)를 만들거나 `NetworkConfig.SteamAppId`를 정합니다. `SteamworksLiveTests`는 어댑터가 컴파일되고 Steam 클라이언트가 켜져 있고 로그인돼 있을 때만 돌고, 아니면 Ignore입니다.
 - 현재 테스트 호스트 에디터는 `/path/to/multi-test`입니다. 이 프로젝트의 manifest는 패키지를 `file:` 경로로 참조하고, OpenUPM scoped registry와 `testables`를 설정해 두었습니다. Enter Play Mode Options는 도메인과 씬 리로드를 모두 끈 상태(3)입니다.
 - 수동 테스트 씬: multi-test의 `Assets/P2PNetTest/Scenes/P2PNetTest.unity`(Build Settings 0번). NetworkManager + PartyDemoGame/LobbyUI, 씬 오브젝트 상자 8개, FX 패드(`Assets/P2PNetTest/Scripts/FxPad.cs`: 호스트가 패드 위 인원으로 NetworkAnimator/NetworkParticleSystem 구동)가 씬에 배치돼 있고, 플레이어는 `Prefabs/TestPlayer.prefab`을 호스트가 스폰합니다. 저장소 밖 파일이라 커밋 대상이 아닙니다.
 - 설치된 CLI 버전(1.0.0-beta.8)은 `--caller`, `--skill`, `--result-only` 플래그를 지원하지 않습니다. `--format json`을 쓰세요.
@@ -115,12 +118,13 @@ Unity 쪽 코드를 바꾸면 dotnet 테스트와 Unity 테스트를 둘 다 돌
 ### 운영 모드와 Steam 모드 (Runtime/Core/Steam, Runtime/Steam)
 - 운영 모드는 `NetworkConfig.Mode`(`Server` 기본, `Steam`)입니다. 설계는 `docs/architecture.md` 9장, 로비 데이터 형식은 `docs/protocol.md` 8장, 게임 프로젝트 적용 절차는 `docs/guide/13-steam.md`에 있습니다.
 - `NetworkSession`과 `NetworkManager`의 공통 코드는 `IRoomConnection`/`IRoomControl`/`IPeerLinks`만 씁니다. 서버 전용 타입(`RoomConnection`, `ControlConnection`, `PeerLinkManager`)을 세션 계층에서 직접 쓰지 마세요. 인터페이스에 멤버를 추가하면 `RoomConnection` 쪽과 `SteamRoomConnection` 둘 다 구현합니다.
-- Steam 모드 로직은 Core에 두고 `ISteamPlatform`만 씁니다. Core와 `P2PNet.Unity`는 Steamworks를 참조하지 않습니다. Steamworks.NET 호출은 `Runtime/Steam/SteamworksPlatform.cs`에만 둡니다.
-- `ISteamPlatform` 구현 규칙: 콜백과 이벤트는 `Poll()` 안에서만 냅니다(요청한 호출 안에서 바로 부르지 않음). 받은 메시지 버퍼는 배열 기반이어야 합니다. 인터페이스를 바꾸면 `SteamworksPlatform`과 `Tests/Shared/FakeSteam.cs`를 같이 고칩니다.
+- Steam 모드 로직은 Core에 두고 `ISteamPlatform`만 씁니다. Core와 `P2PNet.Unity`는 Steamworks를 참조하지 않습니다. Facepunch.Steamworks 호출은 `Runtime/Steam/FacepunchSteamPlatform.cs`에만 둡니다.
+- `ISteamPlatform` 구현 규칙: 콜백과 이벤트는 `Poll()` 안에서만 냅니다(요청한 호출 안에서 바로 부르지 않음). 받은 메시지 버퍼는 배열 기반이어야 합니다. 인터페이스를 바꾸면 `FacepunchSteamPlatform`과 `Tests/Shared/FakeSteam.cs`를 같이 고칩니다.
 - Steam API는 메인 스레드에서만 부릅니다. `SteamLobbyClient` 안의 await는 `.Inline()`을 씁니다. 일반 await나 `ConfigureAwait(false)`를 쓰면 이어지는 코드가 SynchronizationContext나 스레드 풀로 넘어갑니다.
 - 로비 데이터에서 읽은 값은 신뢰하지 않습니다. 형식이 틀리면 무시하고(`SteamRoomState.TryParse`), 상한을 검사합니다. 로비 데이터 형식을 바꾸면 `docs/protocol.md` 8장과 `RoomState_RoundTrips_AndFormatIsStable`을 같이 고칩니다.
 - `SteamRoomConnection`은 Steam 콜백마다 상태를 고치지 않고 현재 로비 상태를 보고 맞춥니다(`Evaluate`). 새 동작도 이 방식으로 넣습니다. 이벤트 순서는 서버 모드와 같게 유지합니다(멤버 이탈 → 호스트 교체 → 멤버 참가, 링크 → `MemberJoined`).
-- `P2PNet.Steam.asmdef`의 `versionDefines`/`defineConstraints`/`autoReferenced: false`와 `pack_unity_dll.py`의 `steam_plugin_meta`는 Steamworks.NET이 없는 프로젝트가 깨지지 않게 하는 장치입니다. 바꾸면 세 경우(패키지와 `STEAMWORKS_NET` 심볼 있음, 심볼만 있음, 둘 다 없음)를 빈 프로젝트에서 다시 확인합니다.
+- `P2PNet.Steam.asmdef`의 `defineConstraints`(`P2PNET_FACEPUNCH`)/`autoReferenced: false`, `Editor/FacepunchDefine.cs`, `pack_unity_dll.py`의 `copy_steam_source`(Facepunch는 플랫폼마다 어셈블리 이름이 달라 어댑터를 소스로 넣음)는 Facepunch.Steamworks가 없는 프로젝트가 깨지지 않게 하는 장치입니다. 바꾸면 세 경우(DLL과 심볼 있음, DLL을 지움, 둘 다 없음)를 빈 프로젝트에서 다시 확인합니다.
+- 룸 입장 확인(비밀번호, 친구 전용, 비공개)은 `SteamRoomConnection.Admission.cs`에 있고 호스트만이 관문입니다. 증명이나 `p2p.pw`/`p2p.jp`/`p2p.f`/`p2p.deny` 형식을 바꾸면 protocol.md 8.3/8.5와 `SteamAdmissionTests`의 고정 값을 같이 고칩니다.
 - Steam 모드 테스트는 가짜 Steam(`FakeSteamNetwork`)으로 씁니다: dotnet은 `P2PNet.Core.Tests/Steam`(`SteamWorld`), Unity는 `SteamModePlayModeTests`. 실제 Steam이 필요한 확인은 `SteamworksLiveTests`에 두고, Steam이 없으면 Ignore로 끝나게 합니다.
 
 ### Source Generator (dotnet/P2PNet.SourceGen)

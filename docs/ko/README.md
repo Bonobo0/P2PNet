@@ -30,7 +30,8 @@ P2PNet은 Unity 파티 게임(룸당 2~8명)을 위한 host-authoritative P2P �
 10. [설정 레퍼런스](guide/10-configuration.md): NetworkConfig 전체 항목
 11. [서버 운영](guide/11-server-operations.md): Docker 배포, 서버 설정 전체, 보안, 리버스 프록시, 외부 인증
 12. [문제 해결](guide/12-troubleshooting.md): 증상별 원인과 해결, 디버깅 도구
-13. [Steam 모드](guide/13-steam.md): 서버 없이 Steam 로비와 Steam Datagram Relay로 돌리기, 게임 프로젝트 적용 절차, 초대, 한계
+13. [Steam 모드](guide/13-steam.md): 서버 없이 Steam 로비와 Steam Datagram Relay로 돌리기, 게임 프로젝트 적용 절차(Facepunch.Steamworks), 비밀번호와 친구 전용 룸, 초대, 한계
+14. [텍스트·음성 채팅](guide/14-chat.md): NetworkTextChat, NetworkVoiceChat, 귓속말, 푸시 투 토크, 3D 음성, 다른 코덱
 - [API 레퍼런스](guide/api-reference.md): 공개 타입과 멤버 요약
 
 ## 개발자 가이드 (`dev/`)
@@ -67,5 +68,7 @@ AI 코딩 에이전트와 RAG 검색용 문서입니다(영어). 기능 책임�
 - 실제 NAT 환경에서의 홀펀칭(직접 연결), 인스턴스 슬롯(한 PC에서 빌드 여러 개 실행), Docker 이미지 빌드, 실제 리버스 프록시 뒤의 동작, Build Settings 씬을 로드하는 씬 전환
 - 확인하지 않은 것:
   - Steam 모드의 초대 오버레이(테스트용 App ID에서는 뜨지 않음, [Steam 모드](guide/13-steam.md#알려진-한계와-검증-범위))
+  - 실제 Steam에서의 Facepunch.Steamworks 어댑터(0.3), 실제 계정으로 하는 Steam 비밀번호·친구 전용·비공개 룸(가짜 Steam으로 테스트)
+  - 실제 에디터에서의 음성 채팅 마이크 입력과 소리 재생(Core 클래스와 가짜 오디오로 테스트)
 - 모바일(iOS/Android)은 지원 계획이 없습니다.
 - 남은 과제 목록은 [README의 남은 과제](../../README.ko.md#남은-과제)에 있습니다.

@@ -24,6 +24,9 @@ namespace P2PNet
 
         /// <summary>이번 입장을 구분하는 값. 멤버 데이터에 이미 적혀 있습니다.</summary>
         internal string Nonce;
+
+        /// <summary>비밀번호 룸의 룸 키(<see cref="SteamLobbyData.DerivePasswordKey"/>). 호스트가 되면 입장 증명을 확인하는 데 씁니다.</summary>
+        internal byte[] PasswordKey;
     }
 
     /// <summary>
@@ -75,6 +78,7 @@ namespace P2PNet
         private readonly List<PendingCall> _pending = new List<PendingCall>();
         private readonly List<KeyValuePair<string, string>> _dataBuffer = new List<KeyValuePair<string, string>>();
         private readonly List<ulong> _banBuffer = new List<ulong>();
+        private readonly List<SteamDenial> _deniedBuffer = new List<SteamDenial>();
 
         public SteamLobbyClient(ISteamPlatform platform, string appKey)
         {
@@ -90,6 +94,12 @@ namespace P2PNet
 
         /// <summary>Steam 요청 하나의 시간 제한.</summary>
         public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// 비밀번호 룸과 친구 전용/비공개 룸에 참가할 때 호스트의 입장 판정을 기다리는 시간.
+        /// 호스트는 친구 관계를 확인하는 데 최대 <see cref="SteamSettings.AdmissionWaitSeconds"/>를 씁니다.
+        /// </summary>
+        public TimeSpan AdmissionTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
         /// <summary>룸 목록과 빠른 참가의 검색 거리. 룸 코드 참가는 항상 전 세계에서 찾습니다.</summary>
         public SteamLobbyDistance Distance { get; set; } = SteamLobbyDistance.Default;
@@ -112,13 +122,19 @@ namespace P2PNet
 
         // ---- 룸 API ----
 
-        /// <summary>Steam 로비를 만들고 룸 정보를 적습니다. 만든 쪽이 호스트가 됩니다.</summary>
+        /// <summary>
+        /// Steam 로비를 만들고 룸 정보를 적습니다. 만든 쪽이 호스트가 됩니다.
+        /// <see cref="CreateRoomOptions.Password"/>를 주면 비밀번호 룸이 됩니다. 로비 데이터에는 솔트만 적고, 호스트가 참가자의
+        /// 입장 증명(비밀번호에서 만든 키의 HMAC)을 확인합니다. <see cref="CreateRoomOptions.SteamLobbyType"/>이 FriendsOnly나
+        /// Private면 호스트는 멤버 누군가의 Steam 친구만 받아들입니다.
+        /// </summary>
         public async Task<SteamRoomTicket> CreateRoomAsync(CreateRoomOptions options = null, CancellationToken cancellationToken = default)
         {
             options ??= new CreateRoomOptions();
             RequireAvailable();
-            if (!string.IsNullOrEmpty(options.Password))
-                throw Invalid("room passwords are not supported in Steam mode; use a private or friends-only lobby and invites");
+            string password = string.IsNullOrEmpty(options.Password) ? null : options.Password;
+            if (password != null && password.Length > SteamLobbyData.MaxPasswordLength)
+                throw Invalid($"password must be at most {SteamLobbyData.MaxPasswordLength} characters");
             int maxPlayers = options.MaxPlayers ?? ProtocolLimits.MaxPlayersPerRoom;
             if (maxPlayers < ProtocolLimits.MinPlayersPerRoom || maxPlayers > ProtocolLimits.MaxPlayersPerRoom)
                 throw Invalid($"maxPlayers must be between {ProtocolLimits.MinPlayersPerRoom} and {ProtocolLimits.MaxPlayersPerRoom}");
@@ -136,6 +152,14 @@ namespace P2PNet
             ulong lobby = created.Lobby;
             try
             {
+                byte[] passwordKey = null;
+                string salt = null;
+                if (password != null)
+                {
+                    salt = SteamLobbyData.NewSalt();
+                    SteamLobbyData.TryParseSalt(salt, out byte[] saltBytes);
+                    passwordKey = SteamLobbyData.DerivePasswordKey(password, saltBytes);
+                }
                 string nonce = SteamLobbyData.NewNonce();
                 _platform.SetLobbyMemberData(lobby, SteamLobbyData.MemberKeyJoin, SteamLobbyData.FormatJoin(nonce));
                 SetData(lobby, SteamLobbyData.KeyApp, AppKey);
@@ -144,13 +168,19 @@ namespace P2PNet
                 SetData(lobby, SteamLobbyData.KeyName, name);
                 SetData(lobby, SteamLobbyData.KeyOpen, (options.IsOpen ?? true) ? "1" : "0");
                 SetData(lobby, SteamLobbyData.KeyVisible, (options.IsVisible ?? true) ? "1" : "0");
+                SetData(lobby, SteamLobbyData.KeyType, SteamLobbyData.FormatType(type));
+                if (salt != null) SetData(lobby, SteamLobbyData.KeyPassword, salt);
                 if (options.Metadata != null)
                     foreach (var pair in options.Metadata)
                         SetData(lobby, SteamLobbyData.EncodeMetadataKey(pair.Key), pair.Value ?? string.Empty);
                 // 상태를 마지막에 씁니다. 상태가 보이는 시점에는 나머지 룸 정보가 이미 있습니다.
                 SetData(lobby, SteamLobbyData.KeyState, SteamRoomState.Initial(_platform.LocalId, nonce).Encode());
                 if (options.IsOpen == false) _platform.SetLobbyJoinable(lobby, false);
-                return new SteamRoomTicket { LobbyId = lobby, Created = true, Nonce = nonce, Room = SteamLobbyData.ReadSummary(_platform, lobby, _dataBuffer) };
+                return new SteamRoomTicket
+                {
+                    LobbyId = lobby, Created = true, Nonce = nonce, PasswordKey = passwordKey,
+                    Room = SteamLobbyData.ReadSummary(_platform, lobby, _dataBuffer),
+                };
             }
             catch
             {
@@ -160,7 +190,15 @@ namespace P2PNet
         }
 
         /// <summary>로비 ID로 참가합니다(초대 수락, 친구 목록에서 참가, 룸 목록의 <see cref="RoomSummary.RoomId"/>).</summary>
-        public async Task<SteamRoomTicket> JoinLobbyAsync(ulong lobbyId, CancellationToken cancellationToken = default)
+        public Task<SteamRoomTicket> JoinLobbyAsync(ulong lobbyId, CancellationToken cancellationToken = default) =>
+            JoinLobbyAsync(lobbyId, null, cancellationToken);
+
+        /// <summary>
+        /// 로비 ID로 참가합니다. 비밀번호 룸이면 password가 필요합니다(없거나 틀리면 wrong_password, 너무 많이 틀려 잠기면 rate_limited).
+        /// 비밀번호 룸과 친구 전용/비공개 룸은 호스트가 입장을 받아들일 때까지 기다렸다가 완료됩니다
+        /// (멤버 누구의 친구도 아니면 friends_only 또는 invite_only).
+        /// </summary>
+        public async Task<SteamRoomTicket> JoinLobbyAsync(ulong lobbyId, string password, CancellationToken cancellationToken = default)
         {
             RequireAvailable();
             if (lobbyId == 0) throw Invalid("lobby id is required");
@@ -181,9 +219,30 @@ namespace P2PNet
                 if (_banBuffer.Contains(_platform.LocalId))
                     throw new LobbyException(403, "banned", "this account was kicked from the room");
 
+                byte[] passwordKey = null;
+                string salt = _platform.GetLobbyData(lobbyId, SteamLobbyData.KeyPassword);
+                if (!string.IsNullOrEmpty(salt))
+                {
+                    if (!SteamLobbyData.TryParseSalt(salt, out byte[] saltBytes))
+                        throw new LobbyException(0, "steam_error", "the room's password data is malformed");
+                    if (string.IsNullOrEmpty(password)) throw new LobbyException(403, "wrong_password", "this room requires a password");
+                    if (password.Length > SteamLobbyData.MaxPasswordLength) throw new LobbyException(403, "wrong_password", "wrong password");
+                    passwordKey = SteamLobbyData.DerivePasswordKey(password, saltBytes);
+                }
+                var type = SteamLobbyData.ReadType(_platform, lobbyId);
+
                 string nonce = SteamLobbyData.NewNonce();
+                // 증명을 입장 표시보다 먼저 씁니다. 호스트가 입장 표시를 볼 때는 증명도 이미 와 있습니다.
+                _platform.SetLobbyMemberData(lobbyId, SteamLobbyData.MemberKeyProof,
+                    passwordKey != null ? SteamLobbyData.ComputeJoinProof(passwordKey, lobbyId, _platform.LocalId, nonce) : string.Empty);
                 _platform.SetLobbyMemberData(lobbyId, SteamLobbyData.MemberKeyJoin, SteamLobbyData.FormatJoin(nonce));
-                return new SteamRoomTicket { LobbyId = lobbyId, Nonce = nonce, Room = SteamLobbyData.ReadSummary(_platform, lobbyId, _dataBuffer) };
+                if (passwordKey != null || SteamLobbyData.IsRestricted(type))
+                    await AwaitAdmissionAsync(lobbyId, nonce, type, cancellationToken).Inline();
+                return new SteamRoomTicket
+                {
+                    LobbyId = lobbyId, Nonce = nonce, PasswordKey = passwordKey,
+                    Room = SteamLobbyData.ReadSummary(_platform, lobbyId, _dataBuffer),
+                };
             }
             catch
             {
@@ -193,7 +252,11 @@ namespace P2PNet
         }
 
         /// <summary>룸 코드로 참가합니다. 검색에 나오는 로비(Public, Invisible)만 찾을 수 있습니다.</summary>
-        public async Task<SteamRoomTicket> JoinByCodeAsync(string code, CancellationToken cancellationToken = default)
+        public Task<SteamRoomTicket> JoinByCodeAsync(string code, CancellationToken cancellationToken = default) =>
+            JoinByCodeAsync(code, null, cancellationToken);
+
+        /// <summary>룸 코드로 참가합니다. 비밀번호 룸이면 password가 필요합니다.</summary>
+        public async Task<SteamRoomTicket> JoinByCodeAsync(string code, string password, CancellationToken cancellationToken = default)
         {
             RequireAvailable();
             string normalized = SteamLobbyData.NormalizeCode(code);
@@ -202,7 +265,7 @@ namespace P2PNet
             query.Filters.Add(new KeyValuePair<string, string>(SteamLobbyData.KeyCode, normalized));
             var lobbies = await SearchAsync(query, cancellationToken).Inline();
             if (lobbies.Count == 0) throw NotFound();
-            return await JoinLobbyAsync(lobbies[0], cancellationToken).Inline();
+            return await JoinLobbyAsync(lobbies[0], password, cancellationToken).Inline();
         }
 
         /// <summary>조건에 맞는 공개 룸 중 사람이 가장 많은 룸에 참가합니다. 없으면 <see cref="QuickJoinOptions.CreateIfNone"/>으로 만듭니다.</summary>
@@ -214,6 +277,7 @@ namespace P2PNet
             var page = await ListRoomsAsync(new RoomListQuery { Filter = options?.Filter, Limit = 20 }, cancellationToken).Inline();
             foreach (var room in page.Rooms)
             {
+                if (room.HasPassword) continue; // 비밀번호 룸은 빠른 참가 대상이 아닙니다(서버 모드와 같음).
                 if (!ulong.TryParse(room.RoomId, NumberStyles.None, CultureInfo.InvariantCulture, out ulong lobby)) continue;
                 try
                 {
@@ -286,6 +350,32 @@ namespace P2PNet
             return page;
         }
 
+        /// <summary>
+        /// Steam 친구가 들어가 있는 이 앱의 룸(친구 목록에 보이는 Public, FriendsOnly 로비 중 열려 있고 자리가 남은 룸).
+        /// 목록 노출(<see cref="RoomSummary.IsVisible"/>)과 상관없이 나옵니다. 비공개(Private) 룸은 초대로만 참가하므로 나오지 않습니다.
+        /// 사람이 많은 순입니다.
+        /// </summary>
+        public async Task<IReadOnlyList<RoomSummary>> ListFriendRoomsAsync(CancellationToken cancellationToken = default)
+        {
+            RequireAvailable();
+            var found = await Call<(SteamLobbyResult Result, IReadOnlyList<ulong> Lobbies)>(
+                done => _platform.RequestFriendLobbies((result, lobbies) => done((result, lobbies))),
+                null, cancellationToken).Inline();
+            if (found.Result != SteamLobbyResult.Ok) throw ToException(found.Result, "could not list friends' Steam lobbies");
+            string version = ProtocolInfo.Version.ToString(CultureInfo.InvariantCulture);
+            var rooms = new List<RoomSummary>();
+            foreach (ulong lobby in found.Lobbies ?? Array.Empty<ulong>())
+            {
+                if (_platform.GetLobbyData(lobby, SteamLobbyData.KeyApp) != AppKey) continue;
+                if (_platform.GetLobbyData(lobby, SteamLobbyData.KeyVersion) != version) continue;
+                var summary = SteamLobbyData.ReadSummary(_platform, lobby, _dataBuffer);
+                if (summary == null || !summary.IsOpen || summary.PlayerCount >= summary.MaxPlayers) continue;
+                rooms.Add(summary);
+            }
+            rooms.Sort((a, b) => b.PlayerCount.CompareTo(a.PlayerCount));
+            return rooms;
+        }
+
         /// <summary>참가 결과를 쓰지 않을 때 로비를 떠납니다(참가 직후 취소 등).</summary>
         public void Abandon(SteamRoomTicket ticket)
         {
@@ -293,6 +383,77 @@ namespace P2PNet
         }
 
         // ---- 내부 ----
+
+        /// <summary>
+        /// 호스트가 이번 입장(nonce)을 받아들이거나(게시한 상태에 들어감) 거부할 때(<see cref="SteamLobbyData.KeyDenied"/>)까지 기다립니다.
+        /// </summary>
+        private async Task<bool> AwaitAdmissionAsync(ulong lobby, string nonce, SteamLobbyType? type, CancellationToken cancellationToken)
+        {
+            Action<ulong> handler = null;
+            try
+            {
+                var verdict = await Call<Admission>(done =>
+                {
+                    handler = id =>
+                    {
+                        if (id != lobby) return;
+                        var current = CheckAdmission(lobby, nonce);
+                        if (current != Admission.Pending) done(current);
+                    };
+                    _platform.LobbyDataChanged += handler;
+                    var now = CheckAdmission(lobby, nonce);
+                    if (now != Admission.Pending) done(now);
+                }, null, cancellationToken, AdmissionTimeout).Inline();
+                switch (verdict)
+                {
+                    case Admission.Accepted:
+                        return true;
+                    case Admission.Locked:
+                        throw new LobbyException(429, "rate_limited", "too many wrong passwords for this room; try again later");
+                    case Admission.NotFriend:
+                        throw new LobbyException(403, type == SteamLobbyType.Private ? "invite_only" : "friends_only",
+                            "the host only accepts Steam friends of the room's members");
+                    default:
+                        throw new LobbyException(403, "wrong_password", "wrong password");
+                }
+            }
+            finally
+            {
+                if (handler != null) _platform.LobbyDataChanged -= handler;
+            }
+        }
+
+        private enum Admission
+        {
+            Pending,
+            Accepted,
+            WrongPassword,
+            Locked,
+            NotFriend,
+        }
+
+        private Admission CheckAdmission(ulong lobby, string nonce)
+        {
+            ulong local = _platform.LocalId;
+            SteamLobbyData.ParseDenied(_platform.GetLobbyData(lobby, SteamLobbyData.KeyDenied), _deniedBuffer);
+            foreach (var denial in _deniedBuffer)
+            {
+                if (denial.Id != local || denial.Nonce != nonce) continue;
+                switch (denial.Reason)
+                {
+                    case SteamDenyReason.PasswordLocked: return Admission.Locked;
+                    case SteamDenyReason.NotFriend:
+                    case SteamDenyReason.NotInvited: return Admission.NotFriend;
+                    default: return Admission.WrongPassword;
+                }
+            }
+            if (SteamRoomState.TryParse(_platform.GetLobbyData(lobby, SteamLobbyData.KeyState), out var state) &&
+                state.TryGet(local, out var me) && me.Nonce == nonce)
+                return Admission.Accepted;
+            SteamLobbyData.ParseBans(_platform.GetLobbyData(lobby, SteamLobbyData.KeyBans), _banBuffer);
+            if (_banBuffer.Contains(local)) throw new LobbyException(403, "banned", "this account was kicked from the room");
+            return Admission.Pending;
+        }
 
         private SteamLobbyQuery NewQuery(SteamLobbyDistance distance, int maxResults)
         {
@@ -346,10 +507,11 @@ namespace P2PNet
         /// 플랫폼 콜백 하나를 Task로 바꿉니다. 취소되거나 시간 제한이 지난 뒤에 결과가 오면 onLate로 뒷정리를 합니다
         /// (예: 뒤늦게 들어가진 로비에서 나오기).
         /// </summary>
-        private Task<T> Call<T>(Action<Action<T>> start, Action<T> onLate, CancellationToken cancellationToken)
+        private Task<T> Call<T>(Action<Action<T>> start, Action<T> onLate, CancellationToken cancellationToken, TimeSpan? timeout = null)
         {
             // 이어지는 코드가 Poll/Update를 부른 스레드에서 바로 실행되도록 RunContinuationsAsynchronously를 쓰지 않습니다.
-            var call = new PendingCall<T>(this, onLate, Stopwatch.GetTimestamp() + (long)(RequestTimeout.TotalSeconds * Stopwatch.Frequency));
+            double seconds = (timeout ?? RequestTimeout).TotalSeconds;
+            var call = new PendingCall<T>(this, onLate, Stopwatch.GetTimestamp() + (long)(seconds * Stopwatch.Frequency));
             _pending.Add(call);
             if (cancellationToken.CanBeCanceled) call.Registration = cancellationToken.Register(call.RequestCancel);
             if (call.Task.IsCompleted) return call.Task; // 이미 취소된 토큰: Steam 요청을 시작하지 않습니다.

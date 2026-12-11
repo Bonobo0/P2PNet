@@ -37,7 +37,10 @@ unity/Packages/com.bonobo.p2pnet/  the distributed UPM package (original Protoco
   Runtime/Unity/Components         NetworkTransform, NetworkRigidbody, NetworkAnimator, NetworkParticleSystem
   Runtime/Unity/Plugins/SourceGen  generator DLL (copied by the Release build, committed)
   Runtime/Core/Steam               Steam mode logic (ISteamPlatform, SteamLobbyClient, SteamRoomConnection). No Steamworks reference
-  Runtime/Steam                    asmdef P2PNet.Steam (Steamworks.NET adapter SteamworksPlatform. Compiled only when that package is present)
+  Runtime/Core/Chat                TextChat, VoiceChat, voice codec/jitter buffer/resampler (extension messages 70/71, no session needed)
+  Runtime/Unity/Chat               NetworkTextChat, NetworkVoiceChat, VoiceAudioOutput
+  Runtime/Steam                    asmdef P2PNet.Steam (Facepunch.Steamworks adapter FacepunchSteamPlatform. Compiled only with P2PNET_FACEPUNCH)
+  Editor/FacepunchDefine.cs        adds/removes P2PNET_FACEPUNCH when Facepunch.Steamworks DLLs are present
   Editor/                          asmdef P2PNet.Editor (prefab table baker, menus)
   Tests/EditMode, Tests/PlayMode   Unity tests
   Tests/Shared                     test MonoBehaviours (asmdef P2PNet.Tests.Shared, a runtime assembly)
@@ -72,7 +75,7 @@ scripts/unity-test.sh All --with-server             # starts a server (:18080/:1
 
 - With several editors, pick one with `--project <path>` or `P2PNET_UNITY_PROJECT`.
 - With no running editor it runs batchmode on the `unity/` project. `--batchmode` forces this. Batchmode and the DLL package build need the environment variable `UNITY_PATH` (path of the editor executable). Batchmode does not run while the same project is open in an editor.
-- The test host project's manifest also contains Steamworks.NET (`com.rlabrecque.steamworks.net` 2025.165.0, including the OpenUPM scope). `steam_appid.txt` in the project root is 480. `SteamworksLiveTests` only run when the Steam client is running and logged in; otherwise they are Ignored.
+- Facepunch.Steamworks is not a UPM package and is not committed. To compile the Steam adapter, copy the release's `Unity` folder into `Assets/Plugins/Facepunch` of the project (ignored by git in `unity/`) and create `steam_appid.txt` (480) in the project root or set `NetworkConfig.SteamAppId`. `SteamworksLiveTests` only run when the adapter is compiled and the Steam client is running and logged in; otherwise they are Ignored.
 - The current test host editor is `/path/to/multi-test`. Its manifest references the package by a `file:` path and sets up the OpenUPM scoped registry and `testables`. Enter Play Mode Options has both domain and scene reload turned off (3).
 - Manual test scene: `Assets/P2PNetTest/Scenes/P2PNetTest.unity` in multi-test (Build Settings index 0). The scene contains NetworkManager + PartyDemoGame/LobbyUI, 8 scene-object boxes and an FX pad (`Assets/P2PNetTest/Scripts/FxPad.cs`: the host drives NetworkAnimator/NetworkParticleSystem by the number of players on the pad), and the host spawns players from `Prefabs/TestPlayer.prefab`. These files are outside the repository and are not committed.
 - The installed CLI version (1.0.0-beta.8) does not support the `--caller`, `--skill` and `--result-only` flags. Use `--format json`.
@@ -115,12 +118,13 @@ When you change Unity-side code, run both the dotnet tests and the Unity tests. 
 ### Operating modes and Steam mode (Runtime/Core/Steam, Runtime/Steam)
 - The operating mode is `NetworkConfig.Mode` (`Server` by default, `Steam`). The design is in chapter 9 of `docs/architecture.md`, the lobby data format in chapter 8 of `docs/protocol.md`, and the integration steps for a game project in `docs/guide/13-steam.md`.
 - Shared code in `NetworkSession` and `NetworkManager` uses only `IRoomConnection`/`IRoomControl`/`IPeerLinks`. Do not use server-only types (`RoomConnection`, `ControlConnection`, `PeerLinkManager`) directly in the session layer. When you add a member to an interface, implement it on both the `RoomConnection` side and `SteamRoomConnection`.
-- Steam mode logic lives in Core and uses only `ISteamPlatform`. Core and `P2PNet.Unity` do not reference Steamworks. Steamworks.NET calls go only in `Runtime/Steam/SteamworksPlatform.cs`.
-- Rules for `ISteamPlatform` implementations: raise callbacks and events only inside `Poll()` (never directly inside the requesting call). Received message buffers must be array-backed. When you change the interface, update `SteamworksPlatform` and `Tests/Shared/FakeSteam.cs` together.
+- Steam mode logic lives in Core and uses only `ISteamPlatform`. Core and `P2PNet.Unity` do not reference Steamworks. Facepunch.Steamworks calls go only in `Runtime/Steam/FacepunchSteamPlatform.cs`.
+- Rules for `ISteamPlatform` implementations: raise callbacks and events only inside `Poll()` (never directly inside the requesting call). Received message buffers must be array-backed. When you change the interface, update `FacepunchSteamPlatform` and `Tests/Shared/FakeSteam.cs` together.
 - Call the Steam API only from the main thread. Awaits inside `SteamLobbyClient` use `.Inline()`. A plain await or `ConfigureAwait(false)` moves the continuation to the SynchronizationContext or the thread pool.
 - Values read from lobby data are untrusted. Ignore malformed data (`SteamRoomState.TryParse`) and check limits. When you change the lobby data format, update chapter 8 of `docs/protocol.md` and `RoomState_RoundTrips_AndFormatIsStable` together.
 - `SteamRoomConnection` does not patch state on each Steam callback; it looks at the current lobby state and reconciles to it (`Evaluate`). Add new behaviour the same way. Keep the event order the same as server mode (member left → host changed → member joined, link → `MemberJoined`).
-- `versionDefines`/`defineConstraints`/`autoReferenced: false` in `P2PNet.Steam.asmdef` and `steam_plugin_meta` in `pack_unity_dll.py` keep projects without Steamworks.NET from breaking. If you change them, re-check the three cases (package and `STEAMWORKS_NET` symbol present, symbol only, neither) in an empty project.
+- `defineConstraints` (`P2PNET_FACEPUNCH`)/`autoReferenced: false` in `P2PNet.Steam.asmdef`, `Editor/FacepunchDefine.cs` and `copy_steam_source` in `pack_unity_dll.py` (the adapter ships as source, because Facepunch has one assembly name per platform) keep projects without Facepunch.Steamworks from breaking. If you change them, re-check the three cases (DLLs and symbol present, DLLs removed, neither) in an empty project.
+- Room admission (passwords, friends-only, private) is in `SteamRoomConnection.Admission.cs`; the host is the only gate. When you change the proof or the `p2p.pw`/`p2p.jp`/`p2p.f`/`p2p.deny` format, update protocol.md 8.3/8.5 and the pinned values in `SteamAdmissionTests`.
 - Write Steam mode tests against the fake Steam (`FakeSteamNetwork`): `P2PNet.Core.Tests/Steam` (`SteamWorld`) for dotnet and `SteamModePlayModeTests` for Unity. Checks that need real Steam go in `SteamworksLiveTests` and must end as Ignored when Steam is not available.
 
 ### Source generator (dotnet/P2PNet.SourceGen)

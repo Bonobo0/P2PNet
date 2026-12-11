@@ -6,8 +6,8 @@
 
 | Target | Location | Current | Rule |
 |---|---|---|---|
-| Unity package | `version` in `unity/Packages/com.bonobo.p2pnet/package.json` | 0.2.0 | Raised according to public API changes |
-| dotnet assemblies | `Version` in `Directory.Build.props` | 0.2.0 | Kept equal to the package version |
+| Unity package | `version` in `unity/Packages/com.bonobo.p2pnet/package.json` | 0.3.0 | Raised according to public API changes |
+| dotnet assemblies | `Version` in `Directory.Build.props` | 0.3.0 | Kept equal to the package version |
 | Protocol | `Version` in `Runtime/Protocol/ProtocolInfo.cs` | 1 | 1 until the first release. Afterwards raised for every incompatible wire change |
 | Server image | Tag at build time | - | Showing the protocol version in the tag makes operations easier |
 
@@ -39,9 +39,9 @@ scripts/pack-unity-dll.sh --skip-compile --install A B      # install the just-b
 - The meta GUIDs of the DLLs and PDBs are fixed in the script. **Do not change them.** Component references in scenes and prefabs are `{fileID: first 4 bytes of MD4("s\0\0\0"+namespace+class), guid: DLL GUID}`, so changing a GUID turns every reference into Missing.
 - `--install` also does what is needed the first time a project moves from the source package to the binary package. It removes `file:` dependencies in the manifest that point outside the package folder, rewrites P2PNet `.cs` script references in scenes/prefabs/assets to DLL class references, and removes P2PNet asmdef references from asmdefs (the DLLs are auto-referenced, and for `overrideReferences` asmdefs they are added to `precompiledReferences`). If the project is already binary, only the package folder is replaced. After installing, re-resolve the Package Manager in the editor (`Client.Resolve()` or an editor restart).
 - Using `#if UNITY_EDITOR`/platform defines in runtime assemblies puts code compiled for the editor into the player. This is forbidden (the Unity layer rules in `AGENTS.md`).
-- `P2PNet.Steam.dll` (the Steamworks.NET adapter) also goes in `Runtime/`. That is why the manifest of the `unity/` development project must contain `com.rlabrecque.steamworks.net`. This DLL's meta enables it only in the editor and desktop players and sets `defineConstraints: STEAMWORKS_NET` and `isExplicitlyReferenced: 1`.
-  - `STEAMWORKS_NET` is the symbol the Steamworks.NET package's editor script adds to the Standalone build target. In a game project without Steamworks.NET the DLL is not loaded.
-  - Why auto-reference is off: to prevent the game assembly (Assembly-CSharp) from failing to load along with this DLL in a project where Steamworks.NET was removed but the symbol remained. The three cases (package and symbol present, symbol only, neither) were checked with batchmode in an empty project.
+- The Steam adapter (`Runtime/Steam`, Facepunch.Steamworks) goes into the package as **source**, with its asmdef and metas (`copy_steam_source`). Facepunch has a differently named assembly per platform (`Facepunch.Steamworks.Win64/Win32/Posix`), so one compiled DLL cannot match every desktop target; the game project compiles the adapter against the Facepunch DLL of its build target. The asmdef's references to the P2PNet asmdefs are removed in the copy because the P2PNet DLLs are auto-referenced.
+  - The asmdef's `defineConstraints` (`P2PNET_FACEPUNCH`) keep it out of projects without Facepunch.Steamworks. `P2PNet.Editor.dll` contains `FacepunchDefine`, which adds and removes the symbol.
+  - The `unity/` development project does not need Facepunch.Steamworks to build the package.
 - Tests and the sample (`Samples~`) are not included in the binary package.
 
 ## Sample
@@ -65,7 +65,7 @@ Development happens in a private repository, and CI copies it to the public repo
 
 - `.github/workflows/publish-public.yml`: on every push to `main` of the private repository (manual runs also only from `main`), it puts all tracked files on `main` of the public repository as a single commit. The private repository's commit history and commit messages are not carried over. The public commit message is `Update to <version> (<date>)`. The commit and tag author is the repository owner account with its GitHub noreply address (`<id>+<owner>@users.noreply.github.com`).
 - `.publicignore`: paths not sent to the public repository, one per line, relative to the repository root.
-- Pushing a version tag (`v*`) to the private repository creates a tag of the same name in the public repository. The tag name must equal the version in `package.json` (`v0.2.0` ↔ `0.2.0`); otherwise it fails. A tag run does not change public `main`.
+- Pushing a version tag (`v*`) to the private repository creates a tag of the same name in the public repository. The tag name must equal the version in `package.json` (`v0.3.0` ↔ `0.3.0`); otherwise it fails. A tag run does not change public `main`.
 - `.github/workflows/release.yml`: runs only in the public repository. It creates a GitHub release from the pushed tag. The release notes are the body of the release with the same tag in the private repository if there is one, and the tag name otherwise. To include notes, do not push just the tag; create the tag and release together in the private repository with `gh release create <tag> --notes-file <file>`.
 
 One-time setup:
@@ -93,6 +93,8 @@ Without the secret the workflow ends with an error. Running `publish-public` man
 
 Things to mention in release notes, or to check yourself before using that environment.
 
-- Steam mode: the invite overlay (it did not appear with the test App ID). Invites themselves, joining across several accounts, sending and receiving game data over SDR, and host changes were confirmed in four-player play in a real game project.
+- Steam mode: the invite overlay (it did not appear with the test App ID). Invites themselves, joining across several accounts, sending and receiving game data over SDR, and host changes were confirmed in four-player play in a real game project, with the 0.2.x Steamworks.NET adapter.
+- Steam mode since 0.3: the Facepunch.Steamworks adapter has been type-checked against Facepunch.Steamworks but not run against real Steam. Room passwords and friends-only/private rooms are tested only with the fake Steam.
+- Voice chat: microphone capture and audible playback in a real editor or player. The chat components' Unity tests have not been run in Unity yet.
 
 Hole punching in real NAT environments, instance slots, the Docker image build, operation behind a real reverse proxy, scene changes that load Build Settings scenes, and Windows, macOS and Linux player builds and IL2CPP builds in server mode and Steam mode were confirmed in a real game project. There are no plans to support mobile (iOS/Android). The full list of remaining work is in [Remaining work in the README](../../README.md#remaining-work).

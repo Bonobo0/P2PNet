@@ -9,7 +9,7 @@ using UnityEngine.TestTools;
 namespace P2PNet.Tests
 {
     /// <summary>
-    /// 실제 Steam(Steamworks.NET 어댑터)으로 하는 확인. Steamworks.NET 패키지가 없거나 Steam 클라이언트가 꺼져 있으면 Ignore로 끝납니다.
+    /// 실제 Steam(Facepunch.Steamworks 어댑터)으로 하는 확인. Facepunch.Steamworks DLL이 없거나 Steam 클라이언트가 꺼져 있으면 Ignore로 끝납니다.
     /// Steam 계정 하나로 할 수 있는 것만 봅니다: 초기화, 로비 생성과 룸 정보 게시, 호스트 세션, 룸 속성 변경, 검색, 정리.
     /// 두 계정이 필요한 것(참가, SDR 메시지, 호스트 승계)은 가짜 Steam 테스트(SteamModePlayModeTests, dotnet Steam 테스트)와 수동 확인으로 봅니다.
     /// </summary>
@@ -50,7 +50,7 @@ namespace P2PNet.Tests
         public IEnumerator RealSteam_CreateRoom_PublishesRoomInfo_HostsASession_AndCleansUp()
         {
             if (NetworkManager.SteamPlatformFactory == null)
-                Assert.Ignore("the Steamworks.NET adapter (P2PNet.Steam) is not compiled: add com.rlabrecque.steamworks.net to the project");
+                Assert.Ignore("the Facepunch.Steamworks adapter (P2PNet.Steam) is not compiled: add the Facepunch.Steamworks DLLs to Assets/Plugins (P2PNET_FACEPUNCH)");
 
             var config = NetworkConfig.CreateDefault();
             config.Mode = NetworkMode.Steam;

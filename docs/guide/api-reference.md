@@ -21,7 +21,7 @@ A summary of the public types and members used from game code. All are in the `P
 | `RoomConnection ServerConnection` | The Server mode room connection (server control connection, hole punching/relay links). null in Steam mode or when there is no session |
 | `SteamRoomConnection SteamConnection` | The Steam mode room connection. null in Server mode or when there is no session |
 | `bool IsSteamMode` | Whether the config is in Steam mode |
-| `ISteamPlatform SteamPlatform { get; set; }` | The Steam feature implementation. The Steamworks.NET adapter by default, null if absent |
+| `ISteamPlatform SteamPlatform { get; set; }` | The Steam feature implementation. The Facepunch.Steamworks adapter by default, null if absent |
 | `SteamLobbyClient SteamLobby` | Steam lobby client (Steam mode) |
 | `ulong SteamLobbyId` | The Steam lobby ID of the current room. 0 if none |
 | `RoomView Room` | Current room information |
@@ -52,7 +52,9 @@ A summary of the public types and members used from game code. All are in the `P
 | `Task QuickJoinAsync(QuickJoinOptions options = null, ct)` | Quick join |
 | `Task JoinRoomAsync(RoomSummary room, string password = null, ct)` | Join a room picked from the list (Server: code, Steam: lobby ID) |
 | `Task StartAsync(JoinTicketInfo ticket, ct)` | Start a session with a ticket you obtained (does not log in). Server mode only |
-| `Task JoinSteamLobbyAsync(ulong lobbyId, ct)` | Steam mode: join by lobby ID |
+| `Task JoinSteamLobbyAsync(ulong lobbyId, string password = null, ct)` | Steam mode: join by lobby ID (with the room password if it has one) |
+| `Task<IReadOnlyList<RoomSummary>> ListSteamFriendRoomsAsync(ct)` | Steam mode: rooms your Steam friends are in (includes friends-only rooms) |
+| `bool SetSteamLobbyType(SteamLobbyType type)` | Steam mode, host: change Public/Invisible/FriendsOnly/Private during play |
 | `Task StartAsync(SteamRoomTicket ticket, ct)` | Steam mode: start a session with a ticket obtained from `SteamLobby` |
 | `bool InviteSteamFriend(ulong steamId)`, `bool OpenSteamInviteDialog()` | Steam mode: invite a friend, the overlay invite dialog |
 | `bool TryGetSteamId(PlayerRef player, out ulong steamId)` | Steam mode: a member's SteamID64 |
@@ -151,6 +153,8 @@ ID ranges: baked IDs have the top bit (0x80000000) set, scene objects have the 0
 | `NetworkRigidbody` | `Body`, `SimulatedVelocity`, `IsDriven` |
 | `NetworkAnimator` | `SetTrigger(string name)`, `SetTrigger(int hash)`, `Animator` |
 | `NetworkParticleSystem` | `Play()`, `Stop()`, `Emit(int count)`, `Seed`, `Particles` |
+| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, event `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(name, text)`. Fields `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory` ([chapter 14](14-chat.md)) |
+| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `Mute`/`Unmute`/`IsMuted`, `Voice`, events `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. Fields `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond` |
 
 ## Attributes and RPC types
 
@@ -201,9 +205,13 @@ With the development external-network tunnel, set `NetworkConfig.ServerUrl` to t
 | `IRoomControl` | `Room`, `Epoch`, `LastDisconnectCode`, `SetRoomProperties`, `Kick`, events `Joined`, `MemberJoined`, `MemberLeft`, `PropertiesChanged`, `HostMigrated`, `Closed` |
 | `IPeerLinks` | `Settings` (LinkSettings), `HostLink`, `Links`, `TryGetLink(player, out link)`, `SimulatedDrops`, event `LinkChanged` |
 | `RoomConnection` | The Server mode `IRoomConnection`. `Control` (ControlConnection), `Links` (PeerLinkManager), `Transport` |
-| `SteamRoomConnection` | The Steam mode `IRoomConnection`. `LobbyId`, `Invite(steamId)`, `OpenInviteDialog()`, `TryGetSteamId`, `TryGetPlayer`, `IsClosed` |
-| `SteamLobbyClient` | `CreateRoomAsync`, `JoinLobbyAsync(lobbyId)`, `JoinByCodeAsync`, `QuickJoinAsync`, `ListRoomsAsync`, `Abandon(ticket)`. The result is a `SteamRoomTicket` |
-| `ISteamPlatform` | The Steam features P2PNet uses (account, lobbies, P2P messages). Implementation: `SteamworksPlatform` (the `P2PNet.Steam` assembly) |
+| `SteamRoomConnection` | The Steam mode `IRoomConnection`. `LobbyId`, `Invite(steamId)`, `OpenInviteDialog()`, `SetLobbyType(type)`, `TryGetSteamId`, `TryGetPlayer`, `IsClosed` |
+| `SteamLobbyClient` | `CreateRoomAsync`, `JoinLobbyAsync(lobbyId, password)`, `JoinByCodeAsync`, `QuickJoinAsync`, `ListRoomsAsync`, `ListFriendRoomsAsync`, `Abandon(ticket)`. The result is a `SteamRoomTicket` |
+| `ISteamPlatform` | The Steam features P2PNet uses (account, friends, lobbies, P2P messages). Implementation: `FacepunchSteamPlatform` (the `P2PNet.Steam` assembly) |
+| `TextChat` | Core text chat on an `IRoomConnection`: `Send(text)`, `Send(text, target)`, `Mute`/`Unmute`/`IsMuted`, `DroppedCount`, events `MessageReceived`, `MessageDropped`, static `Sanitize(text, maxBytes)`. Settings `TextChatSettings` |
+| `VoiceChat` | Core voice chat: `SendFrame(ReadOnlySpan<short>)`, `Codec`, `RegisterCodec`, `Mute`/`Unmute`, `IsSpeaking`, `TryGetStream`, `Speakers`, counters, events `SpeakerAdded(PlayerRef, VoiceStream)`, `SpeakerRemoved`, `FrameDropped`. Settings `VoiceChatSettings` |
+| `VoiceStream` | Per-speaker jitter buffer: `Read(Span<float>, outputRate)`, `IsPlaying`, `BufferedFrames`, `LateFrames`, `Underruns` |
+| `IVoiceCodec` | `Id`, `SampleRate`, `FrameSamples`, `MaxEncodedBytes`, `CreateEncoder()`, `CreateDecoder()`. Built-in: `ImaAdpcmCodec(sampleRate, frameMs)` |
 | `ControlConnection` | `State`, `ServerRttMs`, `LastDisconnectCode`, events `MemberJoined`, `MemberLeft`, `PropertiesChanged`, `HostMigrated`, `ServerError`, `Disconnected` |
 | `PeerLinkManager` | `HostLink`, `Links`, `TryGetLink(player, out link)`, event `LinkChanged` |
 | `IPeerLink` | `Remote`, `LinkType Type`, `IsConnected`, `RttMs` |

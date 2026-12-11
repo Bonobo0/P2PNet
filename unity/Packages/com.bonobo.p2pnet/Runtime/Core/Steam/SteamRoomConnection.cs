@@ -10,7 +10,7 @@ namespace P2PNet
         public const int DefaultChannel = 17;
 
         /// <summary>
-        /// 게임 데이터를 싣는 ISteamNetworkingMessages 채널 번호. 게임이 같은 API를 다른 용도로 쓰면 겹치지 않는 번호로 바꿉니다.
+        /// 게임 데이터를 싣는 채널 번호(Facepunch 어댑터에서는 Steam 릴레이 소켓의 가상 포트). 게임이 같은 번호를 다른 용도로 쓰면 겹치지 않는 번호로 바꿉니다.
         /// 모든 피어가 같은 값을 써야 합니다.
         /// </summary>
         public int Channel = DefaultChannel;
@@ -26,6 +26,19 @@ namespace P2PNet
 
         /// <summary>게임 상태가 없는 새 소유자가 다른 멤버에게 소유권을 넘긴 뒤 결과를 기다리는 시간(초).</summary>
         public double HandoverWaitSeconds = 2;
+
+        /// <summary>
+        /// 호스트: 입장 대기자의 증명(비밀번호 룸)이나 친구 보증(친구 전용/비공개 룸)이 오기를 기다리는 시간(초). 넘기면 거부합니다.
+        /// </summary>
+        public double AdmissionWaitSeconds = 5;
+
+        /// <summary>호스트: 룸 비밀번호를 연속으로 이만큼 틀리면 룸의 비밀번호 입장을 잠시 잠급니다(모든 계정 합산, 서버 모드와 같음).</summary>
+        public int MaxPasswordFailures = 5;
+
+        /// <summary>첫 비밀번호 잠금 시간(초). 잠길 때마다 두 배로 늘어납니다(최대 <see cref="PasswordLockoutMaxSeconds"/>).</summary>
+        public double PasswordLockoutSeconds = 10;
+
+        public double PasswordLockoutMaxSeconds = 300;
     }
 
     /// <summary>
@@ -55,6 +68,7 @@ namespace P2PNet
         private readonly ISteamPlatform _platform;
         private readonly ulong _lobby;
         private readonly string _nonce;
+        private readonly byte[] _passwordKey;
         private Phase _phase = Phase.Idle;
         private bool _subscribed;
         private long _nextReconcile;
@@ -67,6 +81,7 @@ namespace P2PNet
                 throw new ArgumentException("the ticket was not issued by SteamLobbyClient", nameof(ticket));
             _lobby = ticket.LobbyId;
             _nonce = ticket.Nonce;
+            _passwordKey = ticket.PasswordKey;
             Settings = settings ?? new SteamSettings();
             LinkSettings = links ?? new LinkSettings();
             _conditioner = new LinkConditioner(LinkSettings);

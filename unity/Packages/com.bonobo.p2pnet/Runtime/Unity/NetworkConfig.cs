@@ -20,7 +20,7 @@ namespace P2PNet
 
         /// <summary>
         /// Steam: Steam 로비로 룸 생성/초대/참가, Steam Datagram Relay로 게임 데이터 전송. P2PNet 서버가 필요 없습니다.
-        /// Steamworks.NET 패키지(com.rlabrecque.steamworks.net)와 실행 중인 Steam 클라이언트가 필요합니다.
+        /// Facepunch.Steamworks DLL과 실행 중인 Steam 클라이언트가 필요합니다.
         /// </summary>
         Steam = 1,
     }
@@ -74,13 +74,16 @@ namespace P2PNet
         public int LocalPort;
 
         [Header("Steam (Mode = Steam)")]
+        [Tooltip("Steam 앱 ID. 0이면 실행 폴더(에디터는 프로젝트 폴더)의 steam_appid.txt를 씁니다. 게임이 Steam을 먼저 초기화했으면(SteamClient.Init) 쓰지 않습니다.")]
+        public uint SteamAppId;
+
         [Tooltip("룸 목록과 빠른 참가의 검색 거리. 룸 코드 참가는 항상 전 세계에서 찾습니다.")]
         public SteamLobbyDistance SteamLobbyDistance = SteamLobbyDistance.Default;
 
         [Tooltip("Steam 초대를 수락하거나 친구 목록에서 '게임 참가'를 누르면 자동으로 그 룸에 참가합니다(진행 중인 세션은 떠남). 끄면 NetworkManager.SteamJoinRequested 이벤트만 발생합니다.")]
         public bool SteamAutoJoinInvites = true;
 
-        [Tooltip("게임 데이터를 싣는 ISteamNetworkingMessages 채널. 게임이 같은 API를 직접 쓰면 겹치지 않게 바꿉니다. 모든 피어가 같은 값이어야 합니다.")]
+        [Tooltip("게임 데이터를 싣는 Steam 릴레이 소켓의 가상 포트. 게임이 같은 가상 포트로 직접 릴레이 소켓을 열면 겹치지 않게 바꿉니다. 모든 피어가 같은 값이어야 합니다.")]
         [Min(0)] public int SteamChannel = SteamSettings.DefaultChannel;
 
         [Tooltip("호스트와의 Steam 세션이 실패한 뒤 복구나 호스트 승계를 기다리는 시간(초). 넘기면 세션을 끝냅니다.")]

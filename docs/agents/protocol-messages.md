@@ -3,8 +3,8 @@ title: Protocol messages - header, type ranges, connect data, control, relay, ga
 doc_id: agents.protocol.messages
 audience: ai-agent
 layer: protocol
-summary: Complete wire reference for every P2PNet packet - message header and epoch, MessageType ranges, LiteNetLib connect payload, DisconnectCode values, control message bodies, RelayData, Hello/SessionInfo/Snapshot/ClientInput/ClientObjectState/AuthorityRequest/Rpc/Scene messages, and the Unity object state layout.
-keywords: [wire format, message header, MessageType, epoch, ConnectData, DisconnectCode, RoomState, MemberJoined, ExpectPeer, ConnectToHost, LinkReport, HostMigration, ServerError, RelayData, Hello, SessionInfo, Snapshot, SnapshotHeader, ClientInput, ClientObjectState, AuthorityRequest, Rpc, SceneLoad, SceneReady, Custom message, state layout]
+summary: Complete wire reference for every P2PNet packet - message header and epoch, MessageType ranges, LiteNetLib connect payload, DisconnectCode values, control message bodies, RelayData, Hello/SessionInfo/Snapshot/ClientInput/ClientObjectState/AuthorityRequest/Rpc/Scene messages, TextChat/Voice extension messages, and the Unity object state layout.
+keywords: [wire format, message header, MessageType, epoch, ConnectData, DisconnectCode, RoomState, MemberJoined, ExpectPeer, ConnectToHost, LinkReport, HostMigration, ServerError, RelayData, Hello, SessionInfo, Snapshot, SnapshotHeader, ClientInput, ClientObjectState, AuthorityRequest, Rpc, SceneLoad, SceneReady, TextChat, Voice, Custom message, state layout]
 source_paths:
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/Messages/MessageType.cs
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/Messages/ConnectData.cs
@@ -14,6 +14,9 @@ source_paths:
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/Messages/InputMessages.cs
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/Messages/RpcMessages.cs
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/Enums.cs
+  - unity/Packages/com.bonobo.p2pnet/Runtime/Core/Chat/TextChat.cs
+  - unity/Packages/com.bonobo.p2pnet/Runtime/Core/Chat/VoiceChat.cs
+  - unity/Packages/com.bonobo.p2pnet/Runtime/Core/Chat/VoiceCodec.cs
   - unity/Packages/com.bonobo.p2pnet/Runtime/Protocol/NetChannels.cs
 related: [agents.protocol.encoding, agents.server.udp, agents.client.replication, agents.client.rpc, agents.dev.recipes]
 canonical_human_docs: [docs/protocol.md]
@@ -41,6 +44,7 @@ varuint  Epoch        // host epoch; +1 per migration. Game messages with a non-
 | 20–39 | client → server (control) | SetRoomProperties(20), KickPlayer(21), LeaveRoom(22), LinkReport(23) |
 | 40 | both | RelayData(40) |
 | 60– | host ↔ client (game) | Hello(60), SessionInfo(61), Snapshot(62), ClientInput(63), ClientObjectState(64), Rpc(65), SceneLoad(66), SceneReady(67), AuthorityRequest(68) |
+| 70– | host ↔ client (extension, no session) | TextChat(70), Voice(71) |
 | 100 | app-defined | Custom(100) |
 
 ## LiteNetLib channels (`NetChannels`)
@@ -122,6 +126,20 @@ bytes     payload     // original game packet including its own header, byte-ali
 
 - Server does not parse payload; it rewrites `peer` to the source and forwards with the same delivery.
 - Max payload = `MaxGamePacketBytes` (1000) + 16 bytes header slack; larger dropped.
+
+## Extension messages (TextChat 70, Voice 71)
+
+Sent and handled by `TextChat` / `VoiceChat` (`Runtime/Core/Chat`) directly on `IRoomConnection.Links`, not by `NetworkSession` (which ignores unknown types after its epoch check). Same rules as Rpc: client → host only; host overwrites `origin` with the real sender and forwards; clients accept only from `Room.Host`; epoch must equal `Control.Epoch`.
+
+| Message | Direction / delivery | Body |
+|---|---|---|
+| TextChat (70) | C→H, H→C, ReliableOrdered | `PlayerRef origin, PlayerRef target (0 = all), string text(256)` |
+| Voice (71) | C→H, H→C, Unreliable | `PlayerRef origin, u8 codecId, varuint sampleRate, u16 sequence, varuint length (1..900), bytes payload` |
+
+- TextChat: host rate-limits per sender (token bucket, `TextChatSettings.BurstMessages` 5 / `MessagesPerSecond` 1). A whisper (`target ≠ 0`) is forwarded only to the target; unknown target → dropped. Text is sanitized by `TextChat.Sanitize` (control chars → space, trimmed, cut at 256 UTF-8 bytes on a character boundary).
+- Voice: host caps each sender at `VoiceChatSettings.MaxFramesPerSecond` (60) frames per second and forwards to everyone except the sender. `codecId` 1 = `ImaAdpcmCodec`; 0 invalid; 128–255 reserved for app codecs registered with `VoiceChat.RegisterCodec`. Unknown codec → frame dropped.
+- IMA ADPCM payload: `i16 predictor (LE), u8 stepIndex (0..88), u8 reserved 0`, then 4-bit codes, earlier sample in the low nibble. Each frame decodes on its own (16 kHz × 20 ms → 164 bytes).
+- Receivers keep one `VoiceStream` (jitter buffer) per speaker, ordered by `sequence` (`VoiceStream.Unwrap`), conceal up to `MaxConcealedFrames` (3) missing frames with `DecodeMissing`, drop frames older than what was played.
 
 ## Custom messages (type 100)
 

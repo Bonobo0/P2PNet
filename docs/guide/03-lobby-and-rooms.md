@@ -4,7 +4,7 @@
 
 The room API is all on `NetworkManager`. It logs in automatically when needed and returns a `Task` that completes once you are in the room and the session has started.
 
-This chapter covers Server mode. Steam mode uses the same API, but accounts, passwords, room kinds, invites and error codes differ. The differences are in [chapter 13, Steam mode](13-steam.md).
+This chapter covers Server mode. Steam mode uses the same API (passwords included), but accounts, room kinds, invites and some error codes differ. The differences are in [chapter 13, Steam mode](13-steam.md).
 
 ## Login and guest accounts
 

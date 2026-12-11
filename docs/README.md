@@ -30,7 +30,8 @@ Usage documentation for game developers and server operators.
 10. [Configuration reference](guide/10-configuration.md): every NetworkConfig field
 11. [Server operations](guide/11-server-operations.md): Docker deployment, every server setting, security, reverse proxy, external authentication
 12. [Troubleshooting](guide/12-troubleshooting.md): causes and fixes by symptom, debugging tools
-13. [Steam mode](guide/13-steam.md): running on Steam lobbies and Steam Datagram Relay without a server, integration steps for a game project, invites, limitations
+13. [Steam mode](guide/13-steam.md): running on Steam lobbies and Steam Datagram Relay without a server, integration steps for a game project (Facepunch.Steamworks), passwords and friends-only rooms, invites, limitations
+14. [Text and voice chat](guide/14-chat.md): NetworkTextChat, NetworkVoiceChat, whispers, push-to-talk, 3D voice, custom codecs
 - [API reference](guide/api-reference.md): summary of public types and members
 
 ## Developer guide (`dev/`)
@@ -67,5 +68,7 @@ The behaviour described in the documentation was confirmed by the repository's a
 - Hole punching in real NAT environments (direct connections), instance slots (several builds running on one PC), the Docker image build, operation behind a real reverse proxy, scene changes that load Build Settings scenes
 - Not confirmed:
   - The invite overlay in Steam mode (it does not appear with the test App ID, see [Steam mode](guide/13-steam.md#known-limitations-and-verification-scope))
+  - The Facepunch.Steamworks adapter (0.3) against real Steam, and Steam passwords, friends-only and private rooms with real accounts (tested with a fake Steam)
+  - Microphone capture and audible playback of voice chat in a real editor (tested with the Core classes and fake audio)
 - There are no plans to support mobile (iOS/Android).
 - The list of remaining work is in [Remaining work in the README](../README.md#remaining-work).

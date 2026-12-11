@@ -4,14 +4,12 @@
       "name": "OpenUPM",
       "url": "https://package.openupm.com",
       "scopes": [
-        "com.revenantx.litenetlib",
-        "com.rlabrecque.steamworks.net"
+        "com.revenantx.litenetlib"
       ]
     }
   ],
   "dependencies": {
     "com.revenantx.litenetlib": "2.1.4",
-    "com.rlabrecque.steamworks.net": "2025.165.0",
     "com.unity.ide.rider": "3.0.38",
     "com.unity.ide.visualstudio": "2.0.26",
     "com.unity.test-framework": "1.6.0",

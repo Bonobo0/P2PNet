@@ -40,7 +40,7 @@ varuint  Epoch        // host epoch. +1 on every migration. Game messages not of
 | 1-19 | Server → client | RoomState(1), MemberJoined(2), MemberLeft(3), RoomPropertiesChanged(4), ExpectPeer(5), ConnectToHost(6), PeerLinkState(7), HostMigration(8), ServerError(9) |
 | 20-39 | Client → server | SetRoomProperties(20), KickPlayer(21), LeaveRoom(22), LinkReport(23) |
 | 40 | Both directions | RelayData(40) |
-| 60- | Host ↔ client | Hello(60), SessionInfo(61), Snapshot(62), ClientInput(63), ClientObjectState(64), Rpc(65), SceneLoad(66), SceneReady(67), AuthorityRequest(68) |
+| 60- | Host ↔ client | Hello(60), SessionInfo(61), Snapshot(62), ClientInput(63), ClientObjectState(64), Rpc(65), SceneLoad(66), SceneReady(67), AuthorityRequest(68); extensions TextChat(70), Voice(71) |
 
 ## 3. Connect data (LiteNetLib connect request)
 
@@ -66,6 +66,7 @@ When rejecting or dropping a connection, a `DisconnectCode` is put in the first 
 | 8 | ServerShutdown |
 | 9 | InvalidToken |
 | 10 | LeftRoom |
+| 11 | Rejected (Steam mode only: the host refused the join. Wrong password, or the room is friends-only or private. Not sent on the wire; the peer closes itself when it sees its denial in `p2p.deny`) |
 
 ## 4. Control message bodies (LiteNetLib channel 0, ReliableOrdered)
 
@@ -195,6 +196,31 @@ Core does not interpret the state bytes. A Unity `NetworkObject` writes its `Net
 ```
 For a non-Unity peer (Core bot, tests) to handle the same object as a Unity prefab, it must follow this layout exactly (example: `CoreBot.BotMover` in the PlayMode tests).
 
+### 6.2 Extension messages (TextChat, Voice)
+
+These are sent and received by the optional `TextChat` and `VoiceChat` classes (Core, `Runtime/Core/Chat`), not by `NetworkSession`. They use the same header and epoch check, so a peer that does not use them simply ignores them. As with Rpc, a client sends only to the host, the host overwrites the origin with the player the packet really came from, and a client accepts these messages only from the host.
+
+TextChat(70) (C→H, H→C, ReliableOrdered):
+```
+PlayerRef origin       // C→H: ignored (the host uses the real sender), H→C: the sender
+PlayerRef target       // 0 = everyone, otherwise a whisper to that player
+string    text (≤256)  // control characters replaced by spaces, trimmed
+```
+- The host rate-limits each sender with a token bucket (`TextChatSettings.BurstMessages` 5, `MessagesPerSecond` 1) and drops the excess. A whisper goes only to its target (the host relays it and can read it). A message whose target is not a member is dropped.
+
+Voice(71) (C→H, H→C, Unreliable):
+```
+PlayerRef origin
+u8        codecId           // 1 = IMA ADPCM (ImaAdpcmCodec), 128-255 = application codecs
+varuint   sampleRate        // Hz
+u16       sequence          // per sender, wraps at 65536
+varuint   length (1..900)
+bytes     payload           // one encoded frame
+```
+- The host accepts at most `VoiceChatSettings.MaxFramesPerSecond` (60) frames per second from each sender and forwards the rest to every other member.
+- Receivers order frames by `sequence` in a per-speaker jitter buffer (`VoiceStream`), conceal up to `MaxConcealedFrames` (3) missing frames, and drop frames older than what has been played.
+- IMA ADPCM frame: `i16 predictor (little-endian), u8 stepIndex (0..88), u8 0`, then 4 bits per sample, the earlier sample in the low nibble. The header carries the decoder state, so each frame decodes on its own. 16 kHz × 20 ms = 320 samples = 164 bytes.
+
 ## 7. REST API
 
 JSON (camelCase) is used. Endpoints that require authentication take an `Authorization: Bearer <accessToken>` header. The error response format is `{"error": "<code>", "message": "..."}`.
@@ -254,7 +280,7 @@ Response { "room": RoomInfo, "joinTicket": "...", "expiresIn": 30, "udp": { "hos
 
 ## 8. Steam mode lobby data
 
-In Steam mode (`NetworkConfig.Mode = Steam`), chapters 2 to 5 (connect data, control messages, relay) and chapter 7 (REST) are not used. Room information lives in Steam lobby data, and game messages (chapter 6) are sent unchanged over ISteamNetworkingMessages. The code is `Runtime/Core/Steam/SteamLobbyData.cs` and `SteamRoomState.cs`.
+In Steam mode (`NetworkConfig.Mode = Steam`), chapters 2 to 5 (connect data, control messages, relay) and chapter 7 (REST) are not used. Room information lives in Steam lobby data, and game messages (chapter 6) are sent unchanged over Steam relay sockets (8.4). The code is `Runtime/Core/Steam/SteamLobbyData.cs` and `SteamRoomState.cs`.
 
 ### 8.1 Lobby data (writable only by the owner)
 
@@ -268,6 +294,9 @@ In Steam mode (`NetworkConfig.Mode = Steam`), chapters 2 to 5 (connect data, con
 | `p2p.vis` | Shown in the list / quick join, `1`/`0` |
 | `p2p.state` | Room state (8.2) |
 | `p2p.ban` | List of kicked SteamID64s. Decimal, comma-separated, the most recent 64 |
+| `p2p.type` | Steam lobby type: `0` Private, `1` FriendsOnly, `2` Public, `3` Invisible. Missing means Public |
+| `p2p.pw` | Password salt (32 lowercase hex characters = 16 bytes). Present only in password rooms. The password itself and its hash are never in lobby data |
+| `p2p.deny` | Joins the host refused (8.5). `steamId:nonce:reason`, comma-separated, the most recent 32, newest last |
 | `p2p.m.<key>` | One room metadata entry. The value is stored as is |
 
 - Metadata key encoding: of the UTF-8 bytes, lowercase letters, digits, `_` and `-` are written as is and the rest as `%hh` (lowercase hex). Uppercase letters are escaped too, so different keys do not collide even though Steam does not distinguish key case. Example: `Mode` → `p2p.m.%4dode`.
@@ -292,11 +321,27 @@ member = playerRef:steamId:linked:nonce
 | Key | Value |
 |---|---|
 | `p2p.j` | `<ProtocolInfo.Version>.<nonce>`. A new nonce (8 hex characters) is written on every entry |
+| `p2p.jp` | Password rooms only: the join proof for this entry (8.5). Written before `p2p.j` and cleared once the member is in the table |
+| `p2p.f` | Friends-only and private rooms only: SteamID64s of pending lobby members who are this member's Steam friends (8.5). Decimal, comma-separated, at most 16 |
 
 The host adds to the table only members that have this value with a matching version.
 
 ### 8.4 Sending game messages
 
-- The ISteamNetworkingMessages channel `NetworkConfig.SteamChannel` (17 by default) is used. The payload is the game packet of chapter 6 as is (no relay header).
-- Reliable deliveries (`ReliableOrdered`, `ReliableUnordered`, `ReliableSequenced`) are sent as Steam reliable and the rest as unreliable. The receiving side sees them as `ReliableOrdered` or `Unreliable`.
-- The receiving side drops messages whose length is 0 or exceeds `MaxGamePacketBytes + 16`, messages from senders not in the table, and (on a client) messages from a sender that is not the current host.
+- Game data goes over Steam Datagram Relay sockets (`ISteamNetworkingSockets` relay sockets through Facepunch.Steamworks). Each peer listens on the virtual port `NetworkConfig.SteamChannel` (17 by default) and connects to a remote with `ConnectRelay(steamId, SteamChannel)` on the first send. When both sides connect at the same time, the side with the lower SteamID keeps its outgoing connection and closes the incoming one.
+- Every Steam message is `u8 flags` (bit 0 = sent reliably, other bits 0) followed by the game packet of chapter 6 as is (no relay header).
+- Reliable deliveries (`ReliableOrdered`, `ReliableUnordered`, `ReliableSequenced`) are sent as Steam reliable and the rest as unreliable. The receiving side sees them as `ReliableOrdered` or `Unreliable`. Reliable messages sent before the connection is up are queued (256 at most); unreliable ones are dropped.
+- The receiving side drops messages whose length is 0 or exceeds `MaxGamePacketBytes + 16`, messages from senders not in the table, and (on a client) messages from a sender that is not the current host. An incoming connection that is not accepted within 15 seconds is closed.
+- This framing is not compatible with the Steamworks.NET adapter of 0.2.x (ISteamNetworkingMessages). All players of a room must use builds of the same version.
+
+### 8.5 Admission (password, friends-only, private)
+
+The Steam lobby itself lets anyone who knows the lobby ID in (a friends-only or private lobby only keeps it out of search). So the host checks each new member before adding it to `p2p.state`. Peers that are not yet in the table receive no game messages, so admission is the only gate. The code is `SteamRoomConnection.Admission.cs`.
+
+- Password key: `key = PBKDF2-HMAC-SHA256(UTF-8 password, salt from p2p.pw, 20000 iterations, 32 bytes)`. The creator and everyone who joined with the right password hold the key, so a new host can keep checking after migration.
+- Join proof (`p2p.jp`): the first 16 bytes of `HMAC-SHA256(key, "p2pnet-join\n" + lobbyId + "\n" + memberSteamId + "\n" + nonce)` as 32 lowercase hex characters. `nonce` is the one in this entry's `p2p.j`, so an old proof cannot be replayed. Example values are pinned in `SteamAdmissionTests`.
+- Friends-only (`p2p.type = 1`) and private (`0`) rooms: a new member is admitted if it is the host's Steam friend, or if a current member lists it in `p2p.f` (a member's friend). Steam's own rule is the same: friends of members can see and join friends-only lobbies, and private lobbies are reached by invites, which also come from members.
+- The host waits `SteamSettings.AdmissionWaitSeconds` (5 by default) for a missing proof or vouch, then denies. A wrong proof is denied at once and counts as a failure. After `MaxPasswordFailures` (5) failures in a row, from any accounts, the room is locked for `PasswordLockoutSeconds` (10), doubling up to `PasswordLockoutMaxSeconds` (300). This matches the server's `Rooms:*` lockout.
+- Denial: the host appends `steamId:nonce:reason` to `p2p.deny`. `reason` is `w` (wrong or missing password), `l` (locked), `f` (not a friend, friends-only room) or `i` (not invited, private room). The joining peer sees its own `steamId:nonce`, leaves the lobby, and fails with `wrong_password` (403), `rate_limited` (429), `friends_only` (403) or `invite_only` (403). A peer whose direct connection is denied closes with `DisconnectCode.Rejected`.
+- Example: `76561198000000002:0a1b2c3d:w,76561198000000003:ffffffff:f`.
+- Every lobby member can read `p2p.pw` and other members' `p2p.jp`, so a weak password can be guessed offline from a proof. PBKDF2 makes each guess slow, but use a password that is not a common word when that matters.

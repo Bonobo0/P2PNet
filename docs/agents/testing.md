@@ -33,7 +33,7 @@ canonical_human_docs: [docs/dev/03-testing.md, AGENTS.md]
 | Unity PlayMode | `PKG/Tests/PlayMode` | `scripts/unity-test.sh PlayMode --with-server` | NetworkManager with real server/sockets: Unity↔Core bot, Unity↔Unity, physics, scenes, migration, presentation components |
 | Script runner | `scripts/tests` | `python3 -m unittest discover -s scripts/tests -v` | external-test tunnel selection, port conflicts, process ownership, cleanup |
 
-Steam mode is tested without real Steam: `dotnet/P2PNet.Core.Tests/Steam` (helper `SteamWorld`) and Unity PlayMode `SteamModePlayModeTests` use the in-memory `FakeSteamNetwork` (`PKG/Tests/Shared/FakeSteam.cs`, linked into Core.Tests). `SteamworksLiveTests` (PlayMode) talks to real Steam and is ignored unless Steamworks.NET is installed and the Steam client is running. See [steam-mode.md](steam-mode.md#tests-for-steam-mode).
+Steam mode is tested without real Steam: `dotnet/P2PNet.Core.Tests/Steam` (helper `SteamWorld`) and Unity PlayMode `SteamModePlayModeTests` use the in-memory `FakeSteamNetwork` (`PKG/Tests/Shared/FakeSteam.cs`, linked into Core.Tests). `SteamworksLiveTests` (PlayMode) talks to real Steam and is ignored unless Facepunch.Steamworks is in the project (`P2PNET_FACEPUNCH`) and the Steam client is running. Passwords, friends-only and private rooms are covered by `SteamAdmissionTests`. See [steam-mode.md](steam-mode.md#tests-for-steam-mode).
 
 ## What to run for each change
 

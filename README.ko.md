@@ -11,6 +11,7 @@ Unity 6 파티 게임(룸당 최대 8명)용 host-authoritative P2P 멀티플레
   - `NetworkManager`: 로비, 세션, 스폰, 씬 전환.
   - `NetworkObject` / `NetworkBehaviour`: `[Networked]`, `[Rpc]` Source Generator.
   - `NetworkTransform`, `NetworkRigidbody`, `NetworkAnimator`, `NetworkParticleSystem`.
+  - `NetworkTextChat`, `NetworkVoiceChat`: 룸 텍스트 채팅(귓속말, 속도 제한)과 음성 채팅(푸시 투 토크, 음성 감지, 3D 음성).
 - **연결**: 가능하면 호스트와 직접 연결(홀펀칭)하고, 안 되면 서버 Relay로 자동 폴백합니다.
 - **게임 루프**: Tick 기반(기본 30Hz)입니다. 스냅샷 보간과 클라이언트 예측/보정을 오브젝트마다 고를 수 있고, 호스트가 나가면 다른 플레이어가 호스트를 이어받습니다.
 
@@ -161,7 +162,7 @@ public partial class Player : NetworkBehaviour
 
 ## Steam 모드
 
-P2PNet 서버 없이 Steam 로비(룸 생성, 초대, 참가)와 Steam Datagram Relay(게임 데이터)로 돌릴 수 있습니다. `NetworkConfig.Mode`를 `Steam`으로 바꾸고 Steamworks.NET 패키지(`com.rlabrecque.steamworks.net`)를 추가하면 됩니다. 룸 API와 게임 코드는 그대로입니다. 적용 절차와 한계는 [Steam 모드 가이드](docs/ko/guide/13-steam.md)에 있습니다.
+P2PNet 서버 없이 Steam 로비(룸 생성, 초대, 참가)와 Steam Datagram Relay(게임 데이터)로 돌릴 수 있습니다. `NetworkConfig.Mode`를 `Steam`으로 바꾸고 Facepunch.Steamworks DLL을 프로젝트에 복사하면 됩니다. 룸 비밀번호를 포함해 룸 API와 게임 코드는 그대로이고, Steam 모드에는 친구 전용·비공개 룸과 친구의 룸 목록이 더 있습니다. 적용 절차와 한계는 [Steam 모드 가이드](docs/ko/guide/13-steam.md)에 있습니다.
 
 ## 개발
 
@@ -183,6 +184,8 @@ dotnet run --project dotnet/P2PNet.Cli -- --help   # 헤드리스 클라이언�
 검증이 남은 것:
 
 - [ ] 출시용 Steam App ID에서 초대 오버레이 확인(테스트용 App ID에서는 오버레이가 뜨지 않음)
+- [ ] 실제 Steam에서 Facepunch.Steamworks 어댑터, 실제 계정으로 Steam 비밀번호·친구 전용·비공개 룸 확인
+- [ ] 실제 에디터와 빌드에서 음성 채팅 마이크 입력과 재생 확인
 
 운영에 필요한 것:
 
@@ -193,10 +196,9 @@ dotnet run --project dotnet/P2PNet.Cli -- --help   # 헤드리스 클라이언�
 
 기능:
 
-- [ ] Steam 모드 룸 비밀번호
 - [ ] Steam 모드에서 친구 전용/비공개 로비를 룸 코드로 참가
-- [ ] Facepunch.Steamworks 지원(지금은 Steamworks.NET만)
 - [ ] 에디터 디버그 창(연결 상태, 예측 오류, RPC 통계)
+- [ ] 음성 채팅의 에코 제거와 잡음 제거
 
 ## 라이선스
 

@@ -4,9 +4,7 @@
     "references": [
         "P2PNet.Protocol",
         "P2PNet.Core",
-        "P2PNet.Unity",
-        "LiteNetLib",
-        "com.rlabrecque.steamworks.net"
+        "P2PNet.Unity"
     ],
     "includePlatforms": [
         "Editor",
@@ -21,15 +19,9 @@
     "precompiledReferences": [],
     "autoReferenced": false,
     "defineConstraints": [
-        "P2PNET_STEAMWORKS",
+        "P2PNET_FACEPUNCH",
         "UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX || UNITY_STANDALONE_OSX"
     ],
-    "versionDefines": [
-        {
-            "name": "com.rlabrecque.steamworks.net",
-            "expression": "",
-            "define": "P2PNET_STEAMWORKS"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

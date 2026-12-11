@@ -11,6 +11,7 @@ A host-authoritative P2P multiplayer stack for Unity 6 party games (up to 8 play
   - `NetworkManager`: lobby, session, spawning, scene changes.
   - `NetworkObject` / `NetworkBehaviour`: `[Networked]` and `[Rpc]` source generator.
   - `NetworkTransform`, `NetworkRigidbody`, `NetworkAnimator`, `NetworkParticleSystem`.
+  - `NetworkTextChat`, `NetworkVoiceChat`: room text chat (whispers, rate limits) and voice chat (push-to-talk, voice activity, 3D voice).
 - **Connectivity**: peers connect directly to the host when possible (hole punching) and fall back to the server relay automatically when they cannot.
 - **Game loop**: tick-based (30 Hz by default). Snapshot interpolation or client prediction with reconciliation can be chosen per object, and when the host leaves another player takes over as host.
 
@@ -161,7 +162,7 @@ public partial class Player : NetworkBehaviour
 
 ## Steam mode
 
-P2PNet can run without the P2PNet server, using Steam lobbies (room creation, invites, joining) and Steam Datagram Relay (game data). Set `NetworkConfig.Mode` to `Steam` and add the Steamworks.NET package (`com.rlabrecque.steamworks.net`). The room API and game code stay the same. The integration steps and limitations are in the [Steam mode guide](docs/guide/13-steam.md).
+P2PNet can run without the P2PNet server, using Steam lobbies (room creation, invites, joining) and Steam Datagram Relay (game data). Set `NetworkConfig.Mode` to `Steam` and copy the Facepunch.Steamworks DLLs into the project. The room API and game code stay the same, including room passwords; Steam mode adds friends-only and private rooms and a list of friends' rooms. The integration steps and limitations are in the [Steam mode guide](docs/guide/13-steam.md).
 
 ## Development
 
@@ -183,6 +184,8 @@ dotnet run --project dotnet/P2PNet.Cli -- --help   # headless client (demo, bots
 Still to verify:
 
 - [ ] Invite overlay with a release Steam App ID (the overlay does not appear with the test App ID)
+- [ ] The Facepunch.Steamworks adapter against real Steam, and Steam passwords / friends-only / private rooms with real accounts
+- [ ] Voice chat microphone capture and playback in a real editor and builds
 
 Needed for operations:
 
@@ -193,10 +196,9 @@ Needed for operations:
 
 Features:
 
-- [ ] Room passwords in Steam mode
 - [ ] Joining friends-only/private lobbies by room code in Steam mode
-- [ ] Facepunch.Steamworks support (currently Steamworks.NET only)
 - [ ] Editor debug window (connection state, prediction error, RPC statistics)
+- [ ] Echo cancellation and noise suppression for voice chat
 
 ## License
 

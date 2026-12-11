@@ -21,7 +21,7 @@
 | `RoomConnection ServerConnection` | Server 모드의 룸 연결(서버 제어 연결, 홀펀칭/Relay 링크). Steam 모드이거나 세션이 없으면 null |
 | `SteamRoomConnection SteamConnection` | Steam 모드의 룸 연결. Server 모드이거나 세션이 없으면 null |
 | `bool IsSteamMode` | 설정이 Steam 모드인지 |
-| `ISteamPlatform SteamPlatform { get; set; }` | Steam 기능 구현. 기본은 Steamworks.NET 어댑터, 없으면 null |
+| `ISteamPlatform SteamPlatform { get; set; }` | Steam 기능 구현. 기본은 Facepunch.Steamworks 어댑터, 없으면 null |
 | `SteamLobbyClient SteamLobby` | Steam 로비 클라이언트 (Steam 모드) |
 | `ulong SteamLobbyId` | 현재 룸의 Steam 로비 ID. 없으면 0 |
 | `RoomView Room` | 현재 룸 정보 |
@@ -52,7 +52,9 @@
 | `Task QuickJoinAsync(QuickJoinOptions options = null, ct)` | 빠른 참가 |
 | `Task JoinRoomAsync(RoomSummary room, string password = null, ct)` | 목록에서 고른 룸에 참가(Server: 코드, Steam: 로비 ID) |
 | `Task StartAsync(JoinTicketInfo ticket, ct)` | 받은 티켓으로 세션 시작(로그인하지 않음). Server 모드 전용 |
-| `Task JoinSteamLobbyAsync(ulong lobbyId, ct)` | Steam 모드: 로비 ID로 참가 |
+| `Task JoinSteamLobbyAsync(ulong lobbyId, string password = null, ct)` | Steam 모드: 로비 ID로 참가(비밀번호 룸이면 비밀번호와 함께) |
+| `Task<IReadOnlyList<RoomSummary>> ListSteamFriendRoomsAsync(ct)` | Steam 모드: Steam 친구가 있는 룸(친구 전용 룸 포함) |
+| `bool SetSteamLobbyType(SteamLobbyType type)` | Steam 모드, 호스트: 플레이 중에 Public/Invisible/FriendsOnly/Private 바꾸기 |
 | `Task StartAsync(SteamRoomTicket ticket, ct)` | Steam 모드: `SteamLobby`로 받은 티켓으로 세션 시작 |
 | `bool InviteSteamFriend(ulong steamId)`, `bool OpenSteamInviteDialog()` | Steam 모드: 친구 초대, 오버레이 초대 창 |
 | `bool TryGetSteamId(PlayerRef player, out ulong steamId)` | Steam 모드: 멤버의 SteamID64 |
@@ -151,6 +153,8 @@ ID 범위: 구운 ID는 최상위 비트(0x80000000)가 켜져 있고, 씬 오�
 | `NetworkRigidbody` | `Body`, `SimulatedVelocity`, `IsDriven` |
 | `NetworkAnimator` | `SetTrigger(string name)`, `SetTrigger(int hash)`, `Animator` |
 | `NetworkParticleSystem` | `Play()`, `Stop()`, `Emit(int count)`, `Seed`, `Particles` |
+| `NetworkTextChat` | `Send(text)`, `Send(text, PlayerRef target)`, `SendText(text)`, `Mute`/`Unmute`/`IsMuted`, `History`, `ClearHistory()`, `Chat`, 이벤트 `MessageReceived(TextChatMessage)`, UnityEvent `OnMessage(이름, 텍스트)`. 필드 `MaxTextBytes`, `BurstMessages`, `MessagesPerSecond`, `EchoLocal`, `MaxHistory` ([14장](14-chat.md)) |
+| `NetworkVoiceChat` | `PushToTalk`, `CodecOverride`, `IsTransmitting`, `IsCapturing`, `InputLevel`, `IsSpeaking(player)`, `GetSpeakerSource(player)`, `Mute`/`Unmute`/`IsMuted`, `Voice`, 이벤트 `SpeakerAdded(PlayerRef, AudioSource)`, `SpeakerRemoved`. 필드 `CaptureEnabled`, `MicrophoneDevice`, `TransmitMode`, `VoiceActivityThreshold`, `VoiceActivityHoldSeconds`, `InputGain`, `SelfMuted`, `SampleRate`, `SpeakerTemplate`, `JitterFrames`, `MaxFramesPerSecond` |
 
 ## 속성과 RPC 타입
 
@@ -201,9 +205,13 @@ ID 범위: 구운 ID는 최상위 비트(0x80000000)가 켜져 있고, 씬 오�
 | `IRoomControl` | `Room`, `Epoch`, `LastDisconnectCode`, `SetRoomProperties`, `Kick`, 이벤트 `Joined`, `MemberJoined`, `MemberLeft`, `PropertiesChanged`, `HostMigrated`, `Closed` |
 | `IPeerLinks` | `Settings`(LinkSettings), `HostLink`, `Links`, `TryGetLink(player, out link)`, `SimulatedDrops`, 이벤트 `LinkChanged` |
 | `RoomConnection` | Server 모드의 `IRoomConnection`. `Control`(ControlConnection), `Links`(PeerLinkManager), `Transport` |
-| `SteamRoomConnection` | Steam 모드의 `IRoomConnection`. `LobbyId`, `Invite(steamId)`, `OpenInviteDialog()`, `TryGetSteamId`, `TryGetPlayer`, `IsClosed` |
-| `SteamLobbyClient` | `CreateRoomAsync`, `JoinLobbyAsync(lobbyId)`, `JoinByCodeAsync`, `QuickJoinAsync`, `ListRoomsAsync`, `Abandon(ticket)`. 결과는 `SteamRoomTicket` |
-| `ISteamPlatform` | P2PNet이 쓰는 Steam 기능(계정, 로비, P2P 메시지). 구현: `SteamworksPlatform`(`P2PNet.Steam` 어셈블리) |
+| `SteamRoomConnection` | Steam 모드의 `IRoomConnection`. `LobbyId`, `Invite(steamId)`, `OpenInviteDialog()`, `SetLobbyType(type)`, `TryGetSteamId`, `TryGetPlayer`, `IsClosed` |
+| `SteamLobbyClient` | `CreateRoomAsync`, `JoinLobbyAsync(lobbyId, password)`, `JoinByCodeAsync`, `QuickJoinAsync`, `ListRoomsAsync`, `ListFriendRoomsAsync`, `Abandon(ticket)`. 결과는 `SteamRoomTicket` |
+| `ISteamPlatform` | P2PNet이 쓰는 Steam 기능(계정, 친구, 로비, P2P 메시지). 구현: `FacepunchSteamPlatform`(`P2PNet.Steam` 어셈블리) |
+| `TextChat` | `IRoomConnection` 위의 Core 텍스트 채팅: `Send(text)`, `Send(text, target)`, `Mute`/`Unmute`/`IsMuted`, `DroppedCount`, 이벤트 `MessageReceived`, `MessageDropped`, static `Sanitize(text, maxBytes)`. 설정 `TextChatSettings` |
+| `VoiceChat` | Core 음성 채팅: `SendFrame(ReadOnlySpan<short>)`, `Codec`, `RegisterCodec`, `Mute`/`Unmute`, `IsSpeaking`, `TryGetStream`, `Speakers`, 카운터, 이벤트 `SpeakerAdded(PlayerRef, VoiceStream)`, `SpeakerRemoved`, `FrameDropped`. 설정 `VoiceChatSettings` |
+| `VoiceStream` | 말하는 사람별 지터 버퍼: `Read(Span<float>, outputRate)`, `IsPlaying`, `BufferedFrames`, `LateFrames`, `Underruns` |
+| `IVoiceCodec` | `Id`, `SampleRate`, `FrameSamples`, `MaxEncodedBytes`, `CreateEncoder()`, `CreateDecoder()`. 내장: `ImaAdpcmCodec(sampleRate, frameMs)` |
 | `ControlConnection` | `State`, `ServerRttMs`, `LastDisconnectCode`, 이벤트 `MemberJoined`, `MemberLeft`, `PropertiesChanged`, `HostMigrated`, `ServerError`, `Disconnected` |
 | `PeerLinkManager` | `HostLink`, `Links`, `TryGetLink(player, out link)`, 이벤트 `LinkChanged` |
 | `IPeerLink` | `Remote`, `LinkType Type`, `IsConnected`, `RttMs` |

@@ -10,7 +10,7 @@ In this chapter you start the server locally, install the package in a new Unity
 |---|---|
 | Unity | 6000.0 or later (developed on 6000.3.28f1, also verified on 6000.6.0f1) |
 | Running the server | .NET SDK 10 or Docker |
-| Package dependencies | LiteNetLib 2.1.4 (OpenUPM), built-in modules Animation, Particle System, Physics, UnityWebRequest. Steamworks.NET 2025.165.0 (OpenUPM, optional) if you use Steam mode |
+| Package dependencies | LiteNetLib 2.1.4 (OpenUPM), built-in modules Animation, Audio, Particle System, Physics, UnityWebRequest. Facepunch.Steamworks DLLs (optional, copied into the project) if you use Steam mode |
 | Platform | Any platform that can open UDP sockets |
 
 - The verified platforms are the macOS editor and Windows, macOS and Linux player builds (Mono, IL2CPP). There are no plans to support mobile.

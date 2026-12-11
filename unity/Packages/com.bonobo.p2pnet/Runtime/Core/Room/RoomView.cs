@@ -14,6 +14,9 @@ namespace P2PNet
         public bool IsOpen { get; internal set; }
         public bool IsVisible { get; internal set; }
         public bool HasPassword { get; internal set; }
+
+        /// <summary>Steam 모드 전용: Steam 로비 종류. 서버 모드에서는 null입니다.</summary>
+        public SteamLobbyType? SteamLobbyType { get; internal set; }
         public Dictionary<string, string> Metadata { get; internal set; } = new Dictionary<string, string>();
 
         public PlayerRef Host { get; internal set; }
